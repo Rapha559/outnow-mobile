@@ -15,7 +15,7 @@ const LOCALES:Record<Currency,string>={
 };
 const isCurrency=(v:unknown):v is Currency=>
   typeof v==='string'&&CURRENCIES.includes(v as Currency);
-const detectedDeviceCountry=():string|null=>{
+export const detectedDeviceCountry=():string|null=>{
   try {
     const locale=Intl.DateTimeFormat().resolvedOptions().locale.replace(/_/g,'-');
     const region=locale.split('-').find(part=>Object.prototype.hasOwnProperty.call(COUNTRIES,part.toUpperCase()));
@@ -39,7 +39,7 @@ function autoCurrency():Currency{
 /** Promoters default to the country saved in their business profile, not GPS. */
 export function setPromoterDisplayCountry(country:string|null){
   promoterCountry=country;
-  if(manuallySelected===null){state={...state,currency:autoCurrency()};notify();}
+  if(manuallySelected===null){const selected=autoCurrency();state={...state,currency:selected,rate:selected==="GBP"?null:rates[selected]??null};notify();}
 }
 async function load(){
   if(loading)return loading;
