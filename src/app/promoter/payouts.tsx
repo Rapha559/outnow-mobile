@@ -177,7 +177,7 @@ export default function PromoterPayoutsScreen(){
           onPress={() => router.push('/promoter/early-payout' as never)}>
           <Text style={styles.earlyPayoutButtonText}>Apply for early payout review →</Text>
         </Pressable>
-      </View>
+      </View>}
       <PromoterIdentityCard />
 
       {payoutState&&<View style={styles.statusCard}><Text style={styles.statusLabel}>CURRENT PAYOUT STATUS</Text><Text style={styles.statusTitle}>{payoutState.title}</Text><Text style={styles.statusCopy}>{payoutState.copy}</Text>{nextExpected&&<Text style={styles.nextCheck}>Next expected payout check: {dateInVenueZone(nextExpected,data.timeZone)}</Text>}</View>}
