@@ -22,6 +22,23 @@ export const detectedDeviceCountry=():string|null=>{
     return region?.toUpperCase()||null;
   }catch{return null;}
 };
+/** A native-priced event always displays its real selling currency, not a
+ * synthetic GBP conversion. The last argument is only for GBP inventory.
+ */
+export function formatEventPrice(amount:number, eventCurrency:string|undefined|null, displayGbp:(value:number)=>string):string {
+  if(eventCurrency==='EUR'||eventCurrency==='USD'||eventCurrency==='CAD'||eventCurrency==='NGN'){
+    return new Intl.NumberFormat(LOCALES[eventCurrency],{
+      style:'currency',currency:eventCurrency,maximumFractionDigits:2,
+    }).format(amount);
+  }
+  return displayGbp(amount);
+}
+export function formatActualCharge(amount:number, eventCurrency:string|undefined|null):string {
+  const code=isCurrency(eventCurrency)?eventCurrency:'GBP';
+  return new Intl.NumberFormat(LOCALES[code],{
+    style:'currency',currency:code,maximumFractionDigits:2,
+  }).format(amount);
+}
 export function currencyFromCountry(country:unknown):Currency {
   return typeof country==='string'&&COUNTRIES[country.toUpperCase()]||'GBP';
 }
