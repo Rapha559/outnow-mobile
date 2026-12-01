@@ -9,7 +9,9 @@ import { AppErrorBoundary } from '@/components/app-error-boundary';
 import { AppLaunchIntro } from '@/components/app-launch-intro';
 import { PromoterEventWaitlistEditor } from '@/components/promoter-event-waitlist-editor';
 import { StaffScannerShortcut } from '@/components/staff-scanner-shortcut';
-import { AuthProvider } from '@/context/auth-context';
+import { AuthProvider, useAuth } from '@/context/auth-context';
+import { apiRequest } from '@/lib/api';
+import { setPromoterDisplayCountry } from '@/lib/display-currency';
 import { installSystemThemePreprocessors, setSystemThemeScheme, systemThemeColors } from '@/lib/system-theme';
 
 installSystemThemePreprocessors();
@@ -39,6 +41,22 @@ function notificationRoute(data: Record<string, unknown> | undefined){
   if(transferToken)return `/tickets/transfer/accept?token=${encodeURIComponent(transferToken)}`;
 
   return '/notifications';
+}
+
+function CurrencyCountryObserver(){
+  const {user,sessionToken}=useAuth();
+  useEffect(()=>{
+    let active=true;
+    if(user?.role!=="PROMOTER"||!sessionToken){
+      setPromoterDisplayCountry(null);
+      return()=>{active=false;};
+    }
+    apiRequest<{country:string}>('/api/mobile/promoter/currency-profile',{},sessionToken)
+      .then(data=>{if(active)setPromoterDisplayCountry(data.country);})
+      .catch(()=>{if(active)setPromoterDisplayCountry(null);});
+    return()=>{active=false;};
+  },[user?.id,user?.role,sessionToken]);
+  return null;
 }
 
 function NotificationObserver(){
@@ -99,7 +117,7 @@ export default function RootLayout(){
   },[]);
 
   return <AppErrorBoundary><AuthProvider>
-    <NotificationObserver/><StatusBar style={showLaunchIntro?'light':theme.dark?'light':'dark'}/>
+    <CurrencyCountryObserver/><NotificationObserver/><StatusBar style={showLaunchIntro?'light':theme.dark?'light':'dark'}/>
     <Stack key={theme.dark?'dark':'light'} screenOptions={{headerShown:false,contentStyle:{backgroundColor:theme.background}}}>
       <Stack.Screen name="(tabs)"/><Stack.Screen name="event/[id]"/><Stack.Screen name="events/[id]/review"/><Stack.Screen name="organiser/[id]"/><Stack.Screen name="ticket/[id]"/>
       <Stack.Screen name="notifications"/><Stack.Screen name="tickets/transfer/accept"/>
