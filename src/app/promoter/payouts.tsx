@@ -7,9 +7,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import { PromoterIdentityCard } from '@/components/promoter-identity-card';
+import {nativeMoney,dateInVenueZone} from '@/lib/international-market';
 
 type PayoutResponse={
   success:true;
+  country:string;currency:string;timeZone:string;
+  nativeCurrencyBalances:Array<{currency:string;earned:string;payoutReady:string;payoutStatus:string}>;
+  nativePayouts:Array<{id:string;eventId:string;currency:string;amountMinor:string;status:string;stripeTransferId:string|null}>;
+  nativePayoutNotice:string;
   stripe:{connected:boolean;onboardingDone:boolean;chargesEnabled:boolean;payoutsEnabled:boolean};
   balance:{pending:number;available:number;processing:number;paid:number;upcoming:number;outstandingDebt:number};
   payoutSchedule:{cadence:string;hourUtc:number;note:string};
@@ -63,7 +68,7 @@ export default function PromoterPayoutsScreen(){
       setData(payouts);
       setStripe(stripeStatus);
 
-      if(stripeStatus.payoutsEnabled){
+      if(stripeStatus.payoutsEnabled && payouts.currency==="GBP"){
         try{
           setInstantLoading(true);
           setInstantError('');
@@ -138,6 +143,8 @@ export default function PromoterPayoutsScreen(){
     return {title:'No payout waiting',copy:'New eligible sales will appear here automatically.'};
   },[data,stripe?.payoutsEnabled]);
 
+  const isInternational=data?.currency!=='GBP';
+  const localNative=data?.nativeCurrencyBalances.find(item=>item.currency===data.currency);
   const instantDestination=instant?.destination
     ? `${instant.destination.bankName||(instant.destination.type==='card'?'Card':'Bank account')} ending ${instant.destination.last4||'••••'}`
     : 'Connected payout account';
@@ -147,12 +154,21 @@ export default function PromoterPayoutsScreen(){
     {!!notice&&<View style={styles.noticeBox}><Text style={styles.notice}>{notice}</Text></View>}
     {!!error&&<View style={styles.errorBox}><Text style={styles.error}>{error}</Text></View>}
     {loading?<View style={styles.state}><ActivityIndicator size="large" color="#7c3aed"/></View>:data&&<>
-      <View style={styles.stripeCard}><View style={{flex:1}}><Text style={styles.label}>STRIPE CONNECT</Text><Text style={styles.stripeTitle}>{stripe?.payoutsEnabled?'Ready for payouts':stripe?.connected?'Setup needs attention':'Not connected'}</Text><Text style={styles.copy}>{stripe?.payoutsEnabled?'Charges and payouts are enabled.':stripe?.connected?'Complete any remaining Stripe requirements.':'Connect your Stripe account to receive promoter payouts.'}</Text></View><View style={[styles.dot,stripe?.payoutsEnabled&&styles.dotGood]}/></View>
+      <View style={styles.stripeCard}><View style={{flex:1}}><Text style={styles.label}>STRIPE CONNECT</Text><Text style={styles.stripeTitle}>{isInternational?'Stripe verified · live transfer locked':stripe?.payoutsEnabled?'Ready for payouts':stripe?.connected?'Setup needs attention':'Not connected'}</Text><Text style={styles.copy}>{isInternational?'A connected test account does not authorise live ticket charges or foreign-country transfers.':stripe?.payoutsEnabled?'Charges and payouts are enabled.':stripe?.connected?'Complete any remaining Stripe requirements.':'Connect your Stripe account to receive promoter payouts.'}</Text></View><View style={[styles.dot,stripe?.payoutsEnabled&&styles.dotGood]}/></View>
       {!stripe?.payoutsEnabled&&<Pressable disabled={connecting} style={styles.primary} onPress={()=>void connectStripe()}>{connecting?<ActivityIndicator color="#fff"/>:<Text style={styles.primaryText}>{stripe?.connected?'Continue Stripe setup':'Connect Stripe'}</Text>}</Pressable>}
       {!!stripe?.connected&&<Pressable disabled={connecting} style={styles.secondary} onPress={()=>void openStripeDashboard()}><Text style={styles.secondaryText}>Open Stripe dashboard</Text></Pressable>}
       <Pressable style={styles.secondary} onPress={()=>void load(true)}><Text style={styles.secondaryText}>Refresh Stripe status</Text></Pressable>
 
-      <View style={styles.earlyPayoutCard}>
+      {isInternational&&<View style={styles.statusCard}>
+        <Text style={styles.statusLabel}>{data.country} · {data.currency} NATIVE PAYOUT LEDGER</Text>
+        <Text style={styles.statusTitle}>{nativeMoney(Number(localNative?.earned||0),data.currency)}</Text>
+        <Text style={styles.statusCopy}>Promoter payable · eligible for transfer: {nativeMoney(Number(localNative?.payoutReady||0),data.currency)}</Text>
+        <Text style={styles.statusCopy}>{data.nativePayoutNotice}</Text>
+        {data.nativePayouts.filter(item=>item.currency===data.currency).map(item=>
+          <Text key={item.id} style={styles.copy}>{nativeMoney(Number(item.amountMinor)/100,item.currency)} · {item.status.replace(/_/g,' ')}</Text>)}
+        <Text style={styles.instantNotice}>Country-specific Stripe settlement, payout eligibility and seller tax must be verified separately. No live transfers are enabled here.</Text>
+      </View>}
+      {!isInternational&&<View style={styles.earlyPayoutCard}>
         <Text style={styles.earlyPayoutEyebrow}>EARLY PAYOUT ELIGIBILITY</Text>
         <Text style={styles.earlyPayoutTitle}>Need help funding your next event?</Text>
         <Text style={styles.earlyPayoutCopy}>Apply for a seven-step eligibility review. OutNow checks your identity, venue, contracts, business details and financial risk before considering any advance.</Text>
@@ -164,12 +180,13 @@ export default function PromoterPayoutsScreen(){
       </View>
       <PromoterIdentityCard />
 
-      {payoutState&&<View style={styles.statusCard}><Text style={styles.statusLabel}>CURRENT PAYOUT STATUS</Text><Text style={styles.statusTitle}>{payoutState.title}</Text><Text style={styles.statusCopy}>{payoutState.copy}</Text>{nextExpected&&<Text style={styles.nextCheck}>Next expected payout check: {dateTime(nextExpected)}</Text>}</View>}
+      {payoutState&&<View style={styles.statusCard}><Text style={styles.statusLabel}>CURRENT PAYOUT STATUS</Text><Text style={styles.statusTitle}>{payoutState.title}</Text><Text style={styles.statusCopy}>{payoutState.copy}</Text>{nextExpected&&<Text style={styles.nextCheck}>Next expected payout check: {dateInVenueZone(nextExpected,data.timeZone)}</Text>}</View>}
 
+      <Text style={styles.copy}>{isInternational?"Legacy GBP payout ledger — not convertible to your native currency":"GBP promoter payout ledger"}</Text>
       <View style={styles.grid}><Metric label="Pending" value={money(data.balance.pending)} helper="Event not finished yet"/><Metric label="Available" value={money(data.balance.available)} helper="Ready for payout job"/><Metric label="Processing" value={money(data.balance.processing)} helper="Transfer reserved"/><Metric label="Paid out" value={money(data.balance.paid)} helper="Already sent"/></View>
       {data.balance.outstandingDebt>0&&<View style={styles.debt}><Text style={styles.debtTitle}>Outstanding balance</Text><Text style={styles.debtAmount}>{money(data.balance.outstandingDebt)}</Text><Text style={styles.copy}>Future released earnings will offset this before a new payout can be sent.</Text></View>}
 
-      {!!stripe?.payoutsEnabled&&<View style={styles.instantCard}>
+      {!isInternational&&!!stripe?.payoutsEnabled&&<View style={styles.instantCard}>
         <View style={styles.instantHeader}><View style={{flex:1}}><Text style={styles.statusLabel}>STRIPE INSTANT PAYOUT</Text><Text style={styles.instantTitle}>Get available Stripe funds sooner</Text><Text style={styles.statusCopy}>{instantDestination}</Text></View><Text style={styles.bolt}>⚡</Text></View>
         {instantLoading?<View style={styles.instantLoading}><ActivityIndicator color="#7c3aed"/></View>:instant?<>
           <View style={styles.instantAmounts}><View style={styles.instantAmountBox}><Text style={styles.metricLabel}>Available now</Text><Text style={styles.instantAmount}>{moneyFromPence(instant.availablePence)}</Text></View><View style={styles.instantAmountBox}><Text style={styles.metricLabel}>Still pending</Text><Text style={styles.instantAmount}>{moneyFromPence(instant.pendingPence)}</Text></View></View>
