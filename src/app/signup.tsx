@@ -47,7 +47,7 @@ export default function SignupScreen(){
   async function googleSignup(){
     try{
       setGoogleLoading(true);setError('');
-      const result=await startMobileGoogleAuth({mode:'signup',role:accountType,redirect:params.redirect});
+      const result=await startMobileGoogleAuth({mode:'signup',role:accountType,redirect:params.redirect,...(accountType==='PROMOTER'?{businessCountry}:{})});
       await saveSession(result.sessionToken,result.user);
       const redirect=result.redirect||params.redirect;
       if(result.user.role==='CUSTOMER'&&isSafeCustomerRedirect(redirect)){
@@ -60,7 +60,7 @@ export default function SignupScreen(){
     }catch(err){setError(err instanceof Error?err.message:'Google sign-up failed.');}
     finally{setGoogleLoading(false);}
   }
-  async function appleSignup(){try{setAppleLoading(true);setError('');const result=await startAppleAuth({mode:'signup',role:accountType});router.replace({pathname:'/verify',params:{mode:'login',challengeToken:result.challengeToken,maskedEmail:result.email,...(params.redirect?{redirect:params.redirect}:{})}});}catch(err){const message=err instanceof Error?err.message:'Apple sign-up failed.';if(!message.includes('ERR_REQUEST_CANCELED'))setError(message);}finally{setAppleLoading(false);}}
+  async function appleSignup(){try{setAppleLoading(true);setError('');const result=await startAppleAuth({mode:'signup',role:accountType,...(accountType==='PROMOTER'?{businessCountry}:{})});router.replace({pathname:'/verify',params:{mode:'login',challengeToken:result.challengeToken,maskedEmail:result.email,...(params.redirect?{redirect:params.redirect}:{})}});}catch(err){const message=err instanceof Error?err.message:'Apple sign-up failed.';if(!message.includes('ERR_REQUEST_CANCELED'))setError(message);}finally{setAppleLoading(false);}}
   const busy=loading||googleLoading||appleLoading;
   return <View style={styles.screen}><SafeAreaView style={styles.safeArea}><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.topRow}><Pressable style={styles.back} onPress={()=>router.back()}><Text style={styles.backText}>‹</Text></Pressable><Text style={styles.brand}>OUTNOW</Text><View style={styles.spacer}/></View>
