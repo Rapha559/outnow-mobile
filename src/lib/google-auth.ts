@@ -22,11 +22,12 @@ export type MobileGoogleResult={
 
 const CALLBACK='outnowtickets://auth/google';
 
-export async function startMobileGoogleAuth(input:{mode:GoogleMode;role?:GoogleRole;redirect?:string}){
+export async function startMobileGoogleAuth(input:{mode:GoogleMode;role?:GoogleRole;redirect?:string;businessCountry?:string}){
   const url=new URL(`${API_BASE}/api/mobile/auth/google/start`);
   url.searchParams.set('mode',input.mode);
   url.searchParams.set('role',input.role||'CUSTOMER');
   if(input.redirect)url.searchParams.set('redirect',input.redirect);
+  if(input.mode==='signup'&&input.role==='PROMOTER'&&input.businessCountry)url.searchParams.set('businessCountry',input.businessCountry);
 
   const result=await WebBrowser.openAuthSessionAsync(url.toString(),CALLBACK);
   if(result.type!=='success'||!result.url)throw new Error('Google sign-in was cancelled.');

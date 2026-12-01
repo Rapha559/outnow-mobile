@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
+import { useDisplayCurrency, type Currency } from '@/lib/display-currency';
 
 type SettingsItem = {
   key: string;
@@ -30,6 +31,7 @@ const ITEMS: SettingsItem[] = [
 
 export default function SettingsMenuScreen() {
   const { user, loading } = useAuth();
+  const { currency, setCurrency } = useDisplayCurrency();
 
   if (loading) {
     return <View style={styles.screen}><SafeAreaView style={styles.center}><ActivityIndicator size="large" color="#7c3aed" /></SafeAreaView></View>;
@@ -54,6 +56,19 @@ export default function SettingsMenuScreen() {
       </View>
     </View>
 
+    <View style={{ marginTop: 16, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: '#ddd6fe' }}>
+      <Text style={{ fontSize: 15, fontWeight: '900', color: '#111827' }}>Display currency</Text>
+      <Text style={{ fontSize: 12, color: '#6b7280', marginVertical: 8 }}>Suggested from your country. Checkout always shows the actual ticket charge currency.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(['GBP','USD','CAD','EUR','NGN'] as Currency[]).map(code => (
+          <Pressable key={code} onPress={() => setCurrency(code)} accessibilityLabel={'Select '+code}
+            style={{ paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1,
+              borderColor: currency === code ? '#7c3aed' : '#d1d5db', backgroundColor: currency === code ? '#ede9fe' : '#fff' }}>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: '#111827' }}>{code}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
     <View style={styles.menu}>
       {visibleItems.map((item, index) => (
         <Pressable

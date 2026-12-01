@@ -4,7 +4,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getUserLocation } from '@/lib/user-location';
-import { useDisplayCurrency } from '@/lib/display-currency';
+import { useDisplayCurrency, formatEventPrice } from '@/lib/display-currency';
 
 const API_BASE = 'https://www.outnowtickets.com';
 
@@ -22,6 +22,7 @@ type EventItem = {
   category: string;
   image: string;
   price: string;
+  pricingCurrency?: string;
   totalSold?: number;
   totalCapacity?: number;
   popularityScore?: number;
@@ -187,7 +188,7 @@ export default function ExploreScreen() {
                       <Text style={styles.featuredCategory}>{event.category}</Text>
                       <Text style={styles.featuredTitle} numberOfLines={2}>{event.title}</Text>
                       <Text style={styles.featuredMeta}>{event.date}</Text>
-                      <Text style={styles.featuredPrice}>From {money(Number(event.price))}</Text>
+                      <Text style={styles.featuredPrice}>From {formatEventPrice(Number(event.price),event.pricingCurrency,money)}</Text>
                     </View>
                   </Pressable>
                 ))}
@@ -208,9 +209,9 @@ export default function ExploreScreen() {
 
           <View style={{flexDirection:'row',alignItems:'center',gap:9,marginVertical:10}}>
         <Text style={{color:'#6b7280',fontSize:12}}>Currency</Text>
-        {(['GBP','NGN'] as const).map(value=><Pressable key={value} onPress={()=>setCurrency(value)}
+        {(['GBP','USD','CAD','EUR','NGN'] as const).map(value=><Pressable key={value} onPress={()=>setCurrency(value)}
           style={{borderRadius:9,paddingHorizontal:12,paddingVertical:8,backgroundColor:currency===value?'#ede9fe':'#f3f4f6'}}>
-          <Text style={{color:'#6d28d9',fontWeight:'800'}}>{value==='GBP'?'£ GBP':'₦ NGN'}</Text>
+          <Text style={{color:'#6d28d9',fontWeight:'800'}}>{value}</Text>
         </Pressable>)}
         {currency==='NGN'&&<Text style={{color:'#6b7280',fontSize:10,flex:1}}>{approximate?'Approx. · pay GBP':'Rate unavailable'}</Text>}
       </View>
@@ -245,7 +246,7 @@ export default function ExploreScreen() {
                       <Text style={styles.meta} numberOfLines={1}>{event.date}</Text>
                       <Text style={styles.meta} numberOfLines={1}>{event.venue || event.location}</Text>
                     </View>
-                    <Text style={styles.price}>{money(Number(event.price))}</Text>
+                    <Text style={styles.price}>{formatEventPrice(Number(event.price),event.pricingCurrency,money)}</Text>
                   </Pressable>
                 );
               })}

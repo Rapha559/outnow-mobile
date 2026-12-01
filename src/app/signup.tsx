@@ -1,14 +1,25 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppleAuthentication, isAppleSignInAvailable, startAppleAuth } from '@/lib/apple-auth';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, API_BASE } from '@/lib/api';
+import { detectedDeviceCountry, currencyFromCountry } from '@/lib/display-currency';
 import { startMobileGoogleAuth } from '@/lib/google-auth';
 import { useAuth } from '@/context/auth-context';
 
 type AccountType='CUSTOMER'|'PROMOTER';
+type Country='GB'|'US'|'CA'|'DE'|'IE'|'FR'|'NG';
+const COUNTRIES:{code:Country;name:string}[]=[
+ {code:'GB',name:'🇬🇧 United Kingdom'},{code:'US',name:'🇺🇸 United States'},
+ {code:'CA',name:'🇨🇦 Canada'},{code:'DE',name:'🇩🇪 Germany'},
+ {code:'IE',name:'🇮🇪 Ireland'},{code:'FR',name:'🇫🇷 France'},
+ {code:'NG',name:'🇳🇬 Nigeria'},
+];
+function supportedCountry(value:unknown):value is Country {
+ return typeof value==='string'&&COUNTRIES.some(c=>c.code===value);
+}
 type SignupResponse={success:true;requiresVerification:true;email:string;maskedEmail:string;role:AccountType};
 
 function isSafeCustomerRedirect(value?:string){
@@ -19,13 +30,24 @@ function isSafeCustomerRedirect(value?:string){
 export default function SignupScreen(){
   const params=useLocalSearchParams<{redirect?:string}>();
   const {saveSession}=useAuth();
+  const [businessCountry,setBusinessCountry]=useState<Country>(supportedCountry(detectedDeviceCountry())?detectedDeviceCountry() as Country:'GB');
+  const countryManuallyChosen=useRef(false);
   const [accountType,setAccountType]=useState<AccountType>('CUSTOMER');const [name,setName]=useState('');const [email,setEmail]=useState('');const [phone,setPhone]=useState('');const [password,setPassword]=useState('');const [confirmPassword,setConfirmPassword]=useState('');const [loading,setLoading]=useState(false);const [googleLoading,setGoogleLoading]=useState(false);const [appleLoading,setAppleLoading]=useState(false);const [appleAvailable,setAppleAvailable]=useState(false);const [error,setError]=useState('');
   useEffect(()=>{if(Platform.OS==='ios')void isAppleSignInAvailable().then(setAppleAvailable);},[]);
-  async function submit(){if(!name.trim()||!email.trim()||!password){setError('Name, email and password are required.');return;}if(password.length<8){setError('Password must be at least 8 characters.');return;}if(password!==confirmPassword){setError('Passwords do not match.');return;}try{setLoading(true);setError('');const data=await apiRequest<SignupResponse>('/api/mobile/auth/signup',{method:'POST',body:JSON.stringify({name,email,phone,password,confirmPassword,accountType})});router.replace({pathname:'/verify',params:{mode:'signup',email:data.email,maskedEmail:data.maskedEmail,role:data.role,...(params.redirect?{redirect:params.redirect}:{})}});}catch(err){setError(err instanceof Error?err.message:'Unable to create your account.');}finally{setLoading(false);}}
+  useEffect(()=>{
+    let active=true;
+    fetch(API_BASE+'/api/currency/display',{headers:{Accept:'application/json'}})
+      .then(async r=>r.ok?r.json():null)
+      .then(data=>{
+        if(active&&!countryManuallyChosen.current&&supportedCountry(data?.country))setBusinessCountry(data.country);
+      }).catch(()=>{});
+    return()=>{active=false;};
+  },[]);
+  async function submit(){if(!name.trim()||!email.trim()||!password){setError('Name, email and password are required.');return;}if(password.length<8){setError('Password must be at least 8 characters.');return;}if(password!==confirmPassword){setError('Passwords do not match.');return;}try{setLoading(true);setError('');const data=await apiRequest<SignupResponse>('/api/mobile/auth/signup',{method:'POST',body:JSON.stringify({name,email,phone,password,confirmPassword,accountType,...(accountType==='PROMOTER'?{businessCountry}:{})})});router.replace({pathname:'/verify',params:{mode:'signup',email:data.email,maskedEmail:data.maskedEmail,role:data.role,...(params.redirect?{redirect:params.redirect}:{})}});}catch(err){setError(err instanceof Error?err.message:'Unable to create your account.');}finally{setLoading(false);}}
   async function googleSignup(){
     try{
       setGoogleLoading(true);setError('');
-      const result=await startMobileGoogleAuth({mode:'signup',role:accountType,redirect:params.redirect});
+      const result=await startMobileGoogleAuth({mode:'signup',role:accountType,redirect:params.redirect,...(accountType==='PROMOTER'?{businessCountry}:{})});
       await saveSession(result.sessionToken,result.user);
       const redirect=result.redirect||params.redirect;
       if(result.user.role==='CUSTOMER'&&isSafeCustomerRedirect(redirect)){
@@ -38,13 +60,26 @@ export default function SignupScreen(){
     }catch(err){setError(err instanceof Error?err.message:'Google sign-up failed.');}
     finally{setGoogleLoading(false);}
   }
-  async function appleSignup(){try{setAppleLoading(true);setError('');const result=await startAppleAuth({mode:'signup',role:accountType});router.replace({pathname:'/verify',params:{mode:'login',challengeToken:result.challengeToken,maskedEmail:result.email,...(params.redirect?{redirect:params.redirect}:{})}});}catch(err){const message=err instanceof Error?err.message:'Apple sign-up failed.';if(!message.includes('ERR_REQUEST_CANCELED'))setError(message);}finally{setAppleLoading(false);}}
+  async function appleSignup(){try{setAppleLoading(true);setError('');const result=await startAppleAuth({mode:'signup',role:accountType,...(accountType==='PROMOTER'?{businessCountry}:{})});router.replace({pathname:'/verify',params:{mode:'login',challengeToken:result.challengeToken,maskedEmail:result.email,...(params.redirect?{redirect:params.redirect}:{})}});}catch(err){const message=err instanceof Error?err.message:'Apple sign-up failed.';if(!message.includes('ERR_REQUEST_CANCELED'))setError(message);}finally{setAppleLoading(false);}}
   const busy=loading||googleLoading||appleLoading;
   return <View style={styles.screen}><SafeAreaView style={styles.safeArea}><KeyboardAvoidingView style={styles.flex} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.topRow}><Pressable style={styles.back} onPress={()=>router.back()}><Text style={styles.backText}>‹</Text></Pressable><Text style={styles.brand}>OUTNOW</Text><View style={styles.spacer}/></View>
     <Text style={styles.eyebrow}>JOIN OUTNOW</Text><Text style={styles.title}>Create your account</Text><Text style={styles.copy}>Choose how you want to use OutNow, then create your account.</Text>
     <Text style={styles.accountLabel}>I want to join as</Text><View style={styles.accountTypeRow}><AccountCard type="CUSTOMER" selected={accountType==='CUSTOMER'} onPress={()=>setAccountType('CUSTOMER')}/><AccountCard type="PROMOTER" selected={accountType==='PROMOTER'} onPress={()=>setAccountType('PROMOTER')}/></View>
-    <View style={styles.selectedBanner}><Text style={styles.selectedLabel}>ACCOUNT TYPE</Text><Text style={styles.selectedValue}>{accountType==='CUSTOMER'?'Customer account':'Promoter account'}</Text></View>
+    <View style={styles.selectedBanner}><Text style={styles.selectedLabel}>ACCOUNT TYPE</Text><Text style={styles.selectedValue}>{accountType==='CUSTOMER'?'Customer account':'Promoter account'}</Text></View>{accountType==='PROMOTER'&&<View style={{marginTop:15}}>
+  <Text style={styles.label}>Business registration country</Text>
+  <Text style={{color:'#6b7280',fontSize:12,marginBottom:8}}>Suggested automatically. Choose the country where your business is actually based.</Text>
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+    {COUNTRIES.map(item=><Pressable key={item.code} onPress={()=>{
+      countryManuallyChosen.current=true;setBusinessCountry(item.code);
+    }} style={{paddingHorizontal:10,paddingVertical:9,borderRadius:12,borderWidth:1,
+      borderColor:businessCountry===item.code?'#7c3aed':'#d1d5db',
+      backgroundColor:businessCountry===item.code?'#f5f3ff':'#fff'}}>
+      <Text style={{color:'#111827',fontWeight:'700',fontSize:12}}>{item.name}</Text>
+    </Pressable>)}
+  </View>
+  <Text style={{color:'#6d28d9',fontSize:12,fontWeight:'800',marginTop:9}}>Default ticket currency: {currencyFromCountry(businessCountry)}</Text>
+</View>}
     <Pressable disabled={busy} style={[styles.google,busy&&styles.disabled]} onPress={()=>void googleSignup()}>{googleLoading?<ActivityIndicator color="#111827"/>:<><Text style={styles.googleMark}>G</Text><Text style={styles.googleText}>Create {accountType==='CUSTOMER'?'customer':'promoter'} account with Google</Text></>}</Pressable>
     {appleAvailable&&<View style={[styles.appleWrap,busy&&styles.disabled]}>{appleLoading?<View style={styles.appleLoading}><ActivityIndicator color="#fff"/></View>:<AppleAuthentication.AppleAuthenticationButton buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_UP} buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK} cornerRadius={14} style={styles.appleButton} onPress={()=>void appleSignup()}/>}</View>}
     <View style={styles.divider}><View style={styles.dividerLine}/><Text style={styles.dividerText}>or use email</Text><View style={styles.dividerLine}/></View>
