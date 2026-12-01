@@ -10,7 +10,7 @@ export async function isAppleSignInAvailable(){
   try{return await AppleAuthentication.isAvailableAsync();}catch{return false;}
 }
 
-export async function startAppleAuth(input:{mode:AppleMode;role?:AppleRole}){
+export async function startAppleAuth(input:{mode:AppleMode;role?:AppleRole;businessCountry?:string}){
   const credential=await AppleAuthentication.signInAsync({
     requestedScopes:[
       AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
@@ -23,6 +23,7 @@ export async function startAppleAuth(input:{mode:AppleMode;role?:AppleRole}){
     body:JSON.stringify({
       mode:input.mode,
       role:input.role||'CUSTOMER',
+      ...(input.mode==='signup'&&input.role==='PROMOTER'?{businessCountry:input.businessCountry}:{}),
       identityToken:credential.identityToken,
       appleUser:credential.user,
       email:credential.email||undefined,
