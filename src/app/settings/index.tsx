@@ -56,67 +56,17 @@ export default function SettingsMenuScreen() {
       </View>
     </View>
 
-    <View style={{marginTop:16,padding:16,borderRadius:20,borderWidth:1,borderColor:'#ddd6fe',backgroundColor:'#faf5ff'}}>
-      <Text style={{color:'#111827',fontSize:15,fontWeight:'900'}}>Display currency</Text>
-      <Text style={{fontSize:12,color:'#6b7280',marginTop:6,marginBottom:12}}>Suggested from your country. Your selection is saved on this device. Checkout always shows the event's actual charge currency.</Text>
-      <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}>
-        {([{code:'GBP',label:'🇬🇧 £'},{code:'USD',label:'🇺🇸 
-      {visibleItems.map((item, index) => (
-        <Pressable
-          key={item.key}
-          style={[styles.row, index === visibleItems.length - 1 && styles.lastRow]}
-          onPress={() => item.route ? router.push(item.route) : router.push(`/settings/${item.key}` as never)}>
-          <View style={styles.iconWrap}><Text style={styles.icon}>{item.icon}</Text></View>
-          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{item.label}</Text><Text style={styles.rowSub}>{item.subtitle}</Text></View>
-          <Text style={styles.chevron}>›</Text>
-        </Pressable>
-      ))}
-    </View>
-    <View style={{ height: 36 }} />
-  </ScrollView></SafeAreaView></View>;
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#ffffff' }, safe: { flex: 1 }, center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }, content: { paddingHorizontal: 18, paddingBottom: 28 },
-  top: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, backButton: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#f9fafb', alignItems: 'center', justifyContent: 'center' }, back: { color: '#111827', fontSize: 34, lineHeight: 36, marginTop: -4 }, topTitle: { color: '#111827', fontSize: 17, fontWeight: '900' },
-  accountCard: { marginTop: 14, borderRadius: 22, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#fafafa', padding: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }, avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#ddd6fe', alignItems: 'center', justifyContent: 'center' }, avatarText: { color: '#5b21b6', fontSize: 14, fontWeight: '900' }, name: { color: '#111827', fontSize: 16, fontWeight: '900' }, role: { color: '#6b7280', fontSize: 12, marginTop: 4 },
-  menu: { marginTop: 16, borderRadius: 22, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#ffffff', overflow: 'hidden' }, row: { minHeight: 76, paddingHorizontal: 14, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e5e7eb' }, lastRow: { borderBottomWidth: 0 }, iconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#f5f3ff', alignItems: 'center', justifyContent: 'center' }, icon: { color: '#7c3aed', fontSize: 17, fontWeight: '900' }, rowTitle: { color: '#111827', fontSize: 14, fontWeight: '900' }, rowSub: { color: '#6b7280', fontSize: 11, lineHeight: 16, marginTop: 3 }, chevron: { color: '#9ca3af', fontSize: 25 },
-  title: { color: '#111827', fontSize: 30, fontWeight: '900' }, copy: { color: '#6b7280', marginTop: 8, textAlign: 'center' }, primary: { marginTop: 20, minWidth: 150, height: 50, borderRadius: 14, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' }, primaryText: { color: '#fff', fontWeight: '900' },
-});
-},
-           {code:'CAD',label:'🇨🇦 C
-      {visibleItems.map((item, index) => (
-        <Pressable
-          key={item.key}
-          style={[styles.row, index === visibleItems.length - 1 && styles.lastRow]}
-          onPress={() => item.route ? router.push(item.route) : router.push(`/settings/${item.key}` as never)}>
-          <View style={styles.iconWrap}><Text style={styles.icon}>{item.icon}</Text></View>
-          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{item.label}</Text><Text style={styles.rowSub}>{item.subtitle}</Text></View>
-          <Text style={styles.chevron}>›</Text>
-        </Pressable>
-      ))}
-    </View>
-    <View style={{ height: 36 }} />
-  </ScrollView></SafeAreaView></View>;
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#ffffff' }, safe: { flex: 1 }, center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }, content: { paddingHorizontal: 18, paddingBottom: 28 },
-  top: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, backButton: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#f9fafb', alignItems: 'center', justifyContent: 'center' }, back: { color: '#111827', fontSize: 34, lineHeight: 36, marginTop: -4 }, topTitle: { color: '#111827', fontSize: 17, fontWeight: '900' },
-  accountCard: { marginTop: 14, borderRadius: 22, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#fafafa', padding: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }, avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#ddd6fe', alignItems: 'center', justifyContent: 'center' }, avatarText: { color: '#5b21b6', fontSize: 14, fontWeight: '900' }, name: { color: '#111827', fontSize: 16, fontWeight: '900' }, role: { color: '#6b7280', fontSize: 12, marginTop: 4 },
-  menu: { marginTop: 16, borderRadius: 22, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#ffffff', overflow: 'hidden' }, row: { minHeight: 76, paddingHorizontal: 14, paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e5e7eb' }, lastRow: { borderBottomWidth: 0 }, iconWrap: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#f5f3ff', alignItems: 'center', justifyContent: 'center' }, icon: { color: '#7c3aed', fontSize: 17, fontWeight: '900' }, rowTitle: { color: '#111827', fontSize: 14, fontWeight: '900' }, rowSub: { color: '#6b7280', fontSize: 11, lineHeight: 16, marginTop: 3 }, chevron: { color: '#9ca3af', fontSize: 25 },
-  title: { color: '#111827', fontSize: 30, fontWeight: '900' }, copy: { color: '#6b7280', marginTop: 8, textAlign: 'center' }, primary: { marginTop: 20, minWidth: 150, height: 50, borderRadius: 14, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' }, primaryText: { color: '#fff', fontWeight: '900' },
-});
-},{code:'EUR',label:'🇪🇺 €'},
-           {code:'NGN',label:'🇳🇬 ₦'}] as {code:Currency;label:string}[]).map(option=>
-          <Pressable key={option.code} accessibilityRole="button"
-            accessibilityLabel={'Select '+option.code+' display currency'}
-            onPress={()=>setCurrency(option.code)}
-            style={{paddingHorizontal:12,paddingVertical:9,borderRadius:11,
-              borderWidth:1,borderColor:currency===option.code?'#7c3aed':'#d1d5db',
-              backgroundColor:currency===option.code?'#ede9fe':'#fff'}}>
-            <Text style={{color:'#111827',fontWeight:'800',fontSize:12}}>{option.label} {option.code}</Text>
-          </Pressable>)}
+    <View style={{ marginTop: 16, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: '#ddd6fe' }}>
+      <Text style={{ fontSize: 15, fontWeight: '900', color: '#111827' }}>Display currency</Text>
+      <Text style={{ fontSize: 12, color: '#6b7280', marginVertical: 8 }}>Suggested from your country. Checkout always shows the actual ticket charge currency.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(['GBP','USD','CAD','EUR','NGN'] as Currency[]).map(code => (
+          <Pressable key={code} onPress={() => setCurrency(code)} accessibilityLabel={'Select '+code}
+            style={{ paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1,
+              borderColor: currency === code ? '#7c3aed' : '#d1d5db', backgroundColor: currency === code ? '#ede9fe' : '#fff' }}>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: '#111827' }}>{code}</Text>
+          </Pressable>
+        ))}
       </View>
     </View>
     <View style={styles.menu}>
