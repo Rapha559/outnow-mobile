@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
+import {MARKET_CONFIG,isCountry} from '@/lib/international-market';
 
 type AccountType = 'INDIVIDUAL' | 'SOLE_TRADER' | 'COMPANY';
 type VerificationState = 'VERIFIED' | 'REVIEW_REQUIRED' | 'FAILED' | 'NOT_APPLICABLE';
@@ -39,6 +40,7 @@ function stateLabel(state?: VerificationState) {
 export default function PromoterTaxpayerScreen() {
   const { user, sessionToken } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [businessCountry,setBusinessCountry]=useState('GB');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -83,6 +85,10 @@ export default function PromoterTaxpayerScreen() {
     if (!sessionToken || user?.role !== 'PROMOTER') { setLoading(false); return; }
     try {
       setLoading(true); setError('');
+      const profile=await apiRequest<{country:string}>('/api/mobile/promoter/currency-profile',{},sessionToken);
+      const country=isCountry(profile.country)?profile.country:'GB';
+      setBusinessCountry(country);
+      if(country!=='GB')return;
       const data = await apiRequest<GetResponse>('/api/mobile/promoter/taxpayer', {}, sessionToken);
       if (data.saved && data.taxpayerInfo) applyInfo(data.taxpayerInfo);
       setVerification(data.verification || null);
@@ -139,6 +145,20 @@ export default function PromoterTaxpayerScreen() {
 
   if (!user) return <View style={styles.screen}><SafeAreaView style={styles.center}><Text style={styles.title}>Taxpayer information</Text><Text style={styles.copy}>Sign in to manage promoter taxpayer details.</Text></SafeAreaView></View>;
   if (user.role !== 'PROMOTER') return <View style={styles.screen}><SafeAreaView style={styles.center}><Text style={styles.title}>Not available</Text><Text style={styles.copy}>Taxpayer information is only available to promoters.</Text><Pressable style={styles.secondary} onPress={() => router.back()}><Text style={styles.secondaryText}>Back</Text></Pressable></SafeAreaView></View>;
+  if (!loading && businessCountry!=='GB') return <View style={styles.screen}>
+    <SafeAreaView style={styles.center}>
+      <Text style={styles.eyebrow}>{businessCountry} · INTERNATIONAL SELLER</Text>
+      <Text style={styles.title}>Tax and identity verification</Text>
+      <Text style={styles.copy}>Your business is registered in {isCountry(businessCountry)?MARKET_CONFIG[businessCountry].name:businessCountry}. The UK taxpayer and National Insurance form does not apply to this account.</Text>
+      <Text style={styles.copy}>Complete country-specific Stripe Connect onboarding and seller information through Stripe. Live paid sales also require OutNow's country tax, invoice and payout acceptance checks.</Text>
+      <Pressable style={styles.primary} onPress={()=>router.push('/promoter/payouts')}>
+        <Text style={styles.primaryText}>Manage Stripe verification</Text>
+      </Pressable>
+      <Pressable style={styles.secondary} onPress={()=>router.back()}>
+        <Text style={styles.secondaryText}>Back</Text>
+      </Pressable>
+    </SafeAreaView>
+  </View>;
   if (loading) return <View style={styles.screen}><SafeAreaView style={styles.center}><ActivityIndicator size="large" color="#7c3aed" /></SafeAreaView></View>;
 
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={styles.safe}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

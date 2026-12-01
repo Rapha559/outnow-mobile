@@ -8,13 +8,14 @@ import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import { pickAndUploadEventImage, pickAndUploadHeadlinerImage } from '@/lib/event-image-upload';
 import { ukEventEndToIso } from '@/lib/uk-event-date-time';
+import {MARKET_CONFIG,isCountry,nativeMoney,type SupportedCountry,type SellingCurrency} from '@/lib/international-market';
 
 type Category = { id: string; name: string; slug: string };
 type TicketDraft = { id: string; name: string; description: string; price: string; quantity: string; maxPerOrder: string };
 type TaxProfile = { vatRegistered: boolean; vatNumber: string | null };
 type SeatingMode = 'GENERAL_ADMISSION' | 'RESERVED' | 'MIXED';
 type SeatingTemplate = { id: string; name: string; venueName: string | null; city: string | null; sectionCount: number; seatCount: number };
-type EventSetup = { success: true; categories: Category[]; taxProfile: TaxProfile; seatingTemplates: SeatingTemplate[] };
+type EventSetup = { success: true; country: SupportedCountry; pricingCurrency:SellingCurrency; venueTimeZone:string; categories: Category[]; taxProfile: TaxProfile; seatingTemplates: SeatingTemplate[] };
 type SettingsDefaults = { success: true; notifications: { defaultRefundPolicy: string; defaultTicketTaxTreatment: string } };
 type TaxTreatment = 'UK_STANDARD' | 'UK_REDUCED' | 'UK_ZERO' | 'UK_EXEMPT';
 type CreatedEvent = { success: true; event: { id: string } };
@@ -28,10 +29,16 @@ const TAX_OPTIONS: Array<{value:TaxTreatment;label:string;rate:number}> = [
 ];
 function taxRate(treatment:string){return TAX_OPTIONS.find((item)=>item.value===treatment)?.rate??20;}
 function splitIncludedVat(gross:number,rate:number){if(!Number.isFinite(gross)||gross<=0||rate<=0)return{net:Math.max(0,gross||0),vat:0};const net=gross/(1+rate/100);return{net,vat:gross-net};}
-function money(value:number){return `£${value.toFixed(2)}`;}
+
 
 export default function CreateEventScreen() {
   const { user, sessionToken } = useAuth();
+  const [businessCountry,setBusinessCountry]=useState<SupportedCountry>('GB');
+  const [pricingCurrency,setPricingCurrency]=useState<SellingCurrency>('GBP');
+  const [venueCountry,setVenueCountry]=useState<SupportedCountry>('GB');
+  const [venueZone,setVenueZone]=useState('Europe/London');
+  const nonUK=businessCountry!=='GB';
+  const money=(value:number)=>nativeMoney(value,pricingCurrency);
   const [categories, setCategories] = useState<Category[]>([]);
   const [seatingTemplates, setSeatingTemplates] = useState<SeatingTemplate[]>([]);
   const [taxProfile, setTaxProfile] = useState<TaxProfile>({vatRegistered:false,vatNumber:null});
@@ -78,6 +85,11 @@ export default function CreateEventScreen() {
     ])
       .then(([eventData, settings]) => {
         setCategories(eventData.categories || []);
+        const registeredCountry=isCountry(eventData.country)?eventData.country:'GB';
+        setBusinessCountry(registeredCountry);
+        setPricingCurrency(MARKET_CONFIG[registeredCountry].currency);
+        setVenueCountry(registeredCountry);
+        setVenueZone(MARKET_CONFIG[registeredCountry].timezones[0]);
         setSeatingTemplates(eventData.seatingTemplates || []);
         setTaxProfile(eventData.taxProfile || {vatRegistered:false,vatNumber:null});
         if (eventData.categories?.[0]) setCategory((current) => current || eventData.categories[0].slug);
@@ -111,11 +123,13 @@ export default function CreateEventScreen() {
   async function submit() {
     if (!sessionToken || user?.role !== 'PROMOTER') { setError('Sign in with a promoter account first.'); return; }
     if (!title.trim() || !description.trim() || !category || !eventDate || !startTime || !venue.trim() || !address.trim() || !city.trim() || !postcode.trim()) { setError('Complete all required event fields.'); return; }
+    if (pricingCurrency==='NGN' && tickets.some(ticket=>Number(ticket.price)>0)){setError('Paid NGN events are on hold. Submit free tickets only.');return;}
+    if (nonUK && seatingMode!=='GENERAL_ADMISSION'){setError('International reserved seating is not yet enabled in the native app. Use general admission.');return;}
     if (seatingMode !== 'RESERVED' && tickets.some((ticket) => !ticket.name.trim() || !ticket.price || !ticket.quantity)) { setError('Every general-admission ticket needs a name, price and quantity.'); return; }
     if (seatingMode !== 'GENERAL_ADMISSION' && !seatingTemplateId) { setError('Choose a saved seating template for reserved or mixed seating.'); return; }
-    if(taxProfile.vatRegistered&&ticketTaxTreatment!=='UK_STANDARD'&&!taxQualificationConfirmed){setError('Confirm that this event qualifies for the selected non-standard VAT treatment.');return;}
+    if(!nonUK&&taxProfile.vatRegistered&&ticketTaxTreatment!=='UK_STANDARD'&&!taxQualificationConfirmed){setError('Confirm that this event qualifies for the selected non-standard VAT treatment.');return;}
     if(waitlistEnabled&&!salesStart.trim()){setError('Set a future ticket sales start time before enabling the event waitlist.');return;}
-    if (endTime) {
+    if (endTime && !nonUK) {
       try { ukEventEndToIso(eventDate, startTime, endTime, endDate || null); }
       catch (err) { setError(err instanceof Error ? err.message : 'Enter a valid event end time.'); return; }
     }
@@ -126,7 +140,9 @@ export default function CreateEventScreen() {
         method: 'POST',
         body: JSON.stringify({
           title, description, ageRestriction, headlinerName, headlinerImageUrl, category, eventDate, startTime, doorsOpenTime, endDate, endTime,
-          venue, address, city, postcode, image, refundPolicy, ticketTaxTreatment:'UK_STANDARD'===ticketTaxTreatment||taxProfile.vatRegistered?ticketTaxTreatment:'UK_STANDARD',taxQualificationConfirmed,
+          venue, address, city, postcode, image, refundPolicy,
+          venueCountry,venueTimeZone:venueZone,pricingCurrency,
+          ticketTaxTreatment:'UK_STANDARD'===ticketTaxTreatment||taxProfile.vatRegistered?ticketTaxTreatment:'UK_STANDARD',taxQualificationConfirmed,
           salesStart:salesStart.trim(),salesEnd:salesEnd.trim(),waitlistEnabled,waitlistOpensAt:waitlistOpensAt.trim(),waitlistClosesAt:waitlistClosesAt.trim(),waitlistNotifyOnSale,waitlistMessage:waitlistMessage.trim(),
           seatingMode,seatingTemplateId:seatingMode==='GENERAL_ADMISSION'?undefined:seatingTemplateId,
           tickets: seatingMode==='RESERVED'?[]:tickets.map(({ id: _id, ...ticket }) => ({...ticket,saleStarts:salesStart.trim(),saleEnds:salesEnd.trim()})),
@@ -143,8 +159,8 @@ export default function CreateEventScreen() {
   }
 
   const busy = submitting || uploadingImage || uploadingHeadliner;
-  const rate=taxProfile.vatRegistered?taxRate(ticketTaxTreatment):0;
-  const nonStandard=taxProfile.vatRegistered&&ticketTaxTreatment!=='UK_STANDARD';
+  const rate=nonUK?0:taxProfile.vatRegistered?taxRate(ticketTaxTreatment):0;
+  const nonStandard=!nonUK&&taxProfile.vatRegistered&&ticketTaxTreatment!=='UK_STANDARD';
 
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={styles.safeArea}><KeyboardAvoidingView style={styles.safeArea} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.topBar}><Pressable style={styles.back} onPress={() => router.back()}><Text style={styles.backText}>‹</Text></Pressable><Text style={styles.topTitle}>Create Event</Text><View style={styles.spacer} /></View>
@@ -155,7 +171,27 @@ export default function CreateEventScreen() {
     <Section title="Headliner"><Field label="Headliner name" value={headlinerName} onChangeText={setHeadlinerName} placeholder="e.g. Burna Boy" maxLength={160}/><Text style={styles.helper}>The main artist, performer or featured act.</Text><View style={styles.headlinerRow}>{headlinerImageUrl ? <Image source={{uri:headlinerImageUrl}} style={styles.headlinerImage} contentFit="cover"/> : <View style={styles.headlinerFallback}><Text style={styles.headlinerFallbackText}>{headlinerName.trim().charAt(0).toUpperCase() || 'H'}</Text></View>}<View style={styles.headlinerActions}><Pressable disabled={uploadingHeadliner} style={styles.imageButton} onPress={() => void chooseHeadlinerImage()}>{uploadingHeadliner?<ActivityIndicator color="#7c3aed"/>:<Text style={styles.imageButtonText}>{headlinerImageUrl?'Replace headliner photo':'Choose headliner photo'}</Text>}</Pressable>{!!headlinerImageUrl&&<Pressable onPress={()=>setHeadlinerImageUrl('')}><Text style={styles.removeText}>Remove photo</Text></Pressable>}</View></View></Section>
 
     <Section title="Category">{loadingCategories?<ActivityIndicator color="#7c3aed"/>:<View style={styles.chips}>{categories.map((item)=><Pressable key={item.id} onPress={()=>setCategory(item.slug)} style={[styles.chip,category===item.slug&&styles.chipSelected]}><Text style={[styles.chipText,category===item.slug&&styles.chipTextSelected]}>{item.name}</Text></Pressable>)}</View>}</Section>
-    <Section title="Date & time"><Text style={styles.helper}>All event times are UK time (Europe/London).</Text><Field label="Event date *" value={eventDate} onChangeText={setEventDate} placeholder="YYYY-MM-DD"/><View style={styles.twoCol}><View style={styles.flex}><Field label="Start *" value={startTime} onChangeText={setStartTime} placeholder="19:30"/></View><View style={styles.flex}><Field label="Doors" value={doorsOpenTime} onChangeText={setDoorsOpenTime} placeholder="18:30"/></View></View><Field label="End time" value={endTime} onChangeText={setEndTime} placeholder="23:30"/><Field label="End date (optional)" value={endDate} onChangeText={setEndDate} placeholder="YYYY-MM-DD"/><Text style={styles.helper}>Leave the end date blank to use the next day when the end time is earlier than the start time.</Text></Section>
+    <Section title="Venue country & currency">
+      <Text style={styles.helper}>Registered business: {MARKET_CONFIG[businessCountry].name} · Native ticket prices: {pricingCurrency}. No automatic GBP conversion at checkout.</Text>
+      <Text style={styles.helper}>Select the event venue country and its timezone. For the US and Canada, choose the actual venue timezone.</Text>
+      <View style={styles.chips}>
+        {(Object.keys(MARKET_CONFIG) as SupportedCountry[]).map(code=>
+          <Pressable key={code} onPress={()=>{setVenueCountry(code);setVenueZone(MARKET_CONFIG[code].timezones[0]);}}
+            style={[styles.chip,venueCountry===code&&styles.chipSelected]}>
+            <Text style={[styles.chipText,venueCountry===code&&styles.chipTextSelected]}>{code}</Text>
+          </Pressable>)}
+      </View>
+      <View style={styles.chips}>
+        {MARKET_CONFIG[venueCountry].timezones.map(zone=>
+          <Pressable key={zone} onPress={()=>setVenueZone(zone)}
+            style={[styles.chip,venueZone===zone&&styles.chipSelected]}>
+            <Text style={[styles.chipText,venueZone===zone&&styles.chipTextSelected]}>{zone}</Text>
+          </Pressable>)}
+      </View>
+      {pricingCurrency==='NGN'&&<Text style={styles.helper}>Nigeria native paid sales are on hold. Only free NGN events can be submitted for review.</Text>}
+      {nonUK&&<Text style={styles.helper}>International events may be submitted for review, but live paid sales require country-specific approval.</Text>}
+    </Section>
+    <Section title="Date & time"><Text style={styles.helper}>Event times are local to the venue: {venueZone}. Dates are converted securely before saving.</Text><Field label="Event date *" value={eventDate} onChangeText={setEventDate} placeholder="YYYY-MM-DD"/><View style={styles.twoCol}><View style={styles.flex}><Field label="Start *" value={startTime} onChangeText={setStartTime} placeholder="19:30"/></View><View style={styles.flex}><Field label="Doors" value={doorsOpenTime} onChangeText={setDoorsOpenTime} placeholder="18:30"/></View></View><Field label="End time" value={endTime} onChangeText={setEndTime} placeholder="23:30"/><Field label="End date (optional)" value={endDate} onChangeText={setEndDate} placeholder="YYYY-MM-DD"/><Text style={styles.helper}>Leave the end date blank to use the next day when the end time is earlier than the start time.</Text></Section>
     <Section title="Venue & location"><Field label="Venue *" value={venue} onChangeText={setVenue} placeholder="Venue name"/><Field label="Address *" value={address} onChangeText={setAddress} placeholder="Street address"/><View style={styles.twoCol}><View style={styles.flex}><Field label="City *" value={city} onChangeText={setCity} placeholder="London"/></View><View style={styles.flex}><Field label="Postcode *" value={postcode} onChangeText={setPostcode} placeholder="SW1A 1AA"/></View></View></Section>
     <Section title="Cover image">{!!image&&<Image source={{uri:image}} style={styles.coverPreview} contentFit="cover"/>}<Pressable disabled={uploadingImage} style={styles.imageButton} onPress={() => void chooseImage()}>{uploadingImage?<ActivityIndicator color="#7c3aed"/>:<Text style={styles.imageButtonText}>{image?'Replace cover photo':'Choose cover photo from phone'}</Text>}</Pressable>{image?<Text style={styles.uploaded}>✓ Cover photo uploaded securely</Text>:<Text style={styles.helper}>JPG, PNG or WEBP, up to 10 MB.</Text>}</Section>
 
@@ -190,12 +226,12 @@ export default function CreateEventScreen() {
     <Section title="Ticket settings">
       <Text style={styles.helper}>Your saved promoter defaults are applied automatically when this screen opens.</Text>
       <Text style={styles.smallLabel}>Refund policy</Text><View style={styles.chips}>{[['NO_POLICY','Refunds until event'],['NO_REFUNDS','No refunds'],['24_HOURS','24h cutoff'],['48_HOURS','48h cutoff'],['72_HOURS','72h cutoff']].map(([value,label])=><Pressable key={value} onPress={()=>setRefundPolicy(value)} style={[styles.chip,refundPolicy===value&&styles.chipSelected]}><Text style={[styles.chipText,refundPolicy===value&&styles.chipTextSelected]}>{label}</Text></Pressable>)}</View>
-      <Text style={styles.smallLabel}>UK ticket VAT</Text>
-      {loadingCategories?<ActivityIndicator color="#7c3aed"/>:taxProfile.vatRegistered?<><Text style={styles.helper}>VAT registered{taxProfile.vatNumber?` · ${taxProfile.vatNumber}`:''}. Ticket prices below are the final VAT-inclusive prices customers see.</Text><View style={styles.chips}>{TAX_OPTIONS.map((item)=><Pressable key={item.value} onPress={()=>{setTicketTaxTreatment(item.value);setTaxQualificationConfirmed(false);}} style={[styles.chip,ticketTaxTreatment===item.value&&styles.chipSelected]}><Text style={[styles.chipText,ticketTaxTreatment===item.value&&styles.chipTextSelected]}>{item.label}</Text></Pressable>)}</View>{nonStandard&&<Pressable style={[styles.confirmBox,taxQualificationConfirmed&&styles.confirmBoxSelected]} onPress={()=>setTaxQualificationConfirmed((value)=>!value)}><Text style={styles.confirmMark}>{taxQualificationConfirmed?'✓':'○'}</Text><Text style={styles.confirmText}>I confirm this event qualifies for the selected non-standard VAT treatment. OutNow does not determine my VAT eligibility.</Text></Pressable>}</>:<View style={styles.noVatBox}><Text style={styles.noVatTitle}>No ticket VAT charged</Text><Text style={styles.helper}>Your promoter tax profile says you are not VAT registered. Ticket prices are still the final customer prices, but no VAT is split out.</Text></View>}
+      <Text style={styles.smallLabel}>{nonUK?"International tax & compliance":"UK ticket VAT"}</Text>
+      {nonUK?<Text style={styles.helper}>Seller tax and invoicing remain unassessed for live sales. Continue verification through Stripe Connect; no UK VAT calculation will be applied to these prices.</Text>:loadingCategories?<ActivityIndicator color="#7c3aed"/>:taxProfile.vatRegistered?<><Text style={styles.helper}>VAT registered{taxProfile.vatNumber?` · ${taxProfile.vatNumber}`:''}. Ticket prices below are the final VAT-inclusive prices customers see.</Text><View style={styles.chips}>{TAX_OPTIONS.map((item)=><Pressable key={item.value} onPress={()=>{setTicketTaxTreatment(item.value);setTaxQualificationConfirmed(false);}} style={[styles.chip,ticketTaxTreatment===item.value&&styles.chipSelected]}><Text style={[styles.chipText,ticketTaxTreatment===item.value&&styles.chipTextSelected]}>{item.label}</Text></Pressable>)}</View>{nonStandard&&<Pressable style={[styles.confirmBox,taxQualificationConfirmed&&styles.confirmBoxSelected]} onPress={()=>setTaxQualificationConfirmed((value)=>!value)}><Text style={styles.confirmMark}>{taxQualificationConfirmed?'✓':'○'}</Text><Text style={styles.confirmText}>I confirm this event qualifies for the selected non-standard VAT treatment. OutNow does not determine my VAT eligibility.</Text></Pressable>}</>:<View style={styles.noVatBox}><Text style={styles.noVatTitle}>No ticket VAT charged</Text><Text style={styles.helper}>Your promoter tax profile says you are not VAT registered. Ticket prices are still the final customer prices, but no VAT is split out.</Text></View>}
     </Section>
 
     {seatingMode!=='RESERVED'&&<><View style={styles.sectionHeader}><Text style={styles.sectionTitle}>{seatingMode==='MIXED'?'Standing / general-admission tickets':'Ticket types'}</Text><Pressable onPress={()=>setTickets((current)=>[...current,newTicket()])}><Text style={styles.addText}>＋ Add ticket</Text></Pressable></View>
-    {tickets.map((ticket,index)=>{const gross=Number(ticket.price)||0;const breakdown=splitIncludedVat(gross,rate);return <View key={ticket.id} style={styles.ticketCard}><View style={styles.ticketHeader}><Text style={styles.ticketTitle}>Ticket {index+1}</Text>{tickets.length>1&&<Pressable onPress={()=>setTickets((current)=>current.filter((item)=>item.id!==ticket.id))}><Text style={styles.removeText}>Remove</Text></Pressable>}</View><Field label="Name *" value={ticket.name} onChangeText={(v)=>updateTicket(ticket.id,'name',v)} placeholder="General Admission"/><Field label="Description" value={ticket.description} onChangeText={(v)=>updateTicket(ticket.id,'description',v)} placeholder="Optional details"/><View style={styles.twoCol}><View style={styles.flex}><Field label="Customer price (£) *" value={ticket.price} onChangeText={(v)=>updateTicket(ticket.id,'price',v)} placeholder="20.00" keyboardType="decimal-pad"/></View><View style={styles.flex}><Field label="Quantity *" value={ticket.quantity} onChangeText={(v)=>updateTicket(ticket.id,'quantity',v)} placeholder="100" keyboardType="number-pad"/></View></View>{gross>0&&<View style={styles.vatBreakdown}><Text style={styles.vatBreakdownTitle}>{taxProfile.vatRegistered?`VAT included at ${rate}%`:'No VAT charged'}</Text><Text style={styles.vatLine}>Customer price: {money(gross)}</Text><Text style={styles.vatLine}>Net before VAT: {money(breakdown.net)}</Text><Text style={styles.vatLine}>Included VAT: {money(breakdown.vat)}</Text></View>}<Field label="Max per order" value={ticket.maxPerOrder} onChangeText={(v)=>updateTicket(ticket.id,'maxPerOrder',v)} placeholder="10" keyboardType="number-pad"/></View>})}</>}
+    {tickets.map((ticket,index)=>{const gross=Number(ticket.price)||0;const breakdown=splitIncludedVat(gross,rate);return <View key={ticket.id} style={styles.ticketCard}><View style={styles.ticketHeader}><Text style={styles.ticketTitle}>Ticket {index+1}</Text>{tickets.length>1&&<Pressable onPress={()=>setTickets((current)=>current.filter((item)=>item.id!==ticket.id))}><Text style={styles.removeText}>Remove</Text></Pressable>}</View><Field label="Name *" value={ticket.name} onChangeText={(v)=>updateTicket(ticket.id,'name',v)} placeholder="General Admission"/><Field label="Description" value={ticket.description} onChangeText={(v)=>updateTicket(ticket.id,'description',v)} placeholder="Optional details"/><View style={styles.twoCol}><View style={styles.flex}><Field label="Customer price ({pricingCurrency}) *" value={ticket.price} onChangeText={(v)=>updateTicket(ticket.id,'price',v)} placeholder="20.00" keyboardType="decimal-pad"/></View><View style={styles.flex}><Field label="Quantity *" value={ticket.quantity} onChangeText={(v)=>updateTicket(ticket.id,'quantity',v)} placeholder="100" keyboardType="number-pad"/></View></View>{gross>0&&<View style={styles.vatBreakdown}><Text style={styles.vatBreakdownTitle}>{nonUK?'Country tax not assessed in sandbox':taxProfile.vatRegistered?`VAT included at ${rate}%`:'No VAT charged'}</Text><Text style={styles.vatLine}>Customer price: {money(gross)}</Text>{!nonUK&&<><Text style={styles.vatLine}>Net before VAT: {money(breakdown.net)}</Text><Text style={styles.vatLine}>Included VAT: {money(breakdown.vat)}</Text></>}</View>}<Field label="Max per order" value={ticket.maxPerOrder} onChangeText={(v)=>updateTicket(ticket.id,'maxPerOrder',v)} placeholder="10" keyboardType="number-pad"/></View>})}</>}
 
     {!!error&&<Text style={styles.error}>{error}</Text>}
     <Pressable disabled={busy||Boolean(nonStandard&&!taxQualificationConfirmed)} style={[styles.primary,(busy||Boolean(nonStandard&&!taxQualificationConfirmed))&&styles.disabled]} onPress={()=>void submit()}>{submitting?<ActivityIndicator color="#fff"/>:<Text style={styles.primaryText}>{seatingMode==='GENERAL_ADMISSION'?'Submit event for review':'Continue to section pricing'}</Text>}</Pressable><Text style={styles.submitNote}>{seatingMode==='GENERAL_ADMISSION'?'The event will remain pending until an OutNow admin approves it.':'You will set every reserved section price and generate seats before review.'}</Text>
