@@ -1,35 +1,74 @@
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
 
-type Currency='GBP'|'NGN';
+export type Currency='GBP'|'NGN'|'USD'|'EUR'|'CAD';
+type RateCurrency=Exclude<Currency,'GBP'>;
 type DisplayState={currency:Currency;rate:number|null;date:string|null;ready:boolean};
 const KEY='outnow_display_currency_v1';
 const WEB='https://www.outnowtickets.com/api/currency/display';
-let state:DisplayState={currency:'GBP',rate:null,date:null,ready:false};
+const CURRENCIES:readonly Currency[]=['GBP','NGN','USD','EUR','CAD'];
+const COUNTRIES:Record<string,Currency>={
+  GB:'GBP',NG:'NGN',US:'USD',CA:'CAD',DE:'EUR',IE:'EUR',FR:'EUR',
+};
+const LOCALES:Record<Currency,string>={
+  GBP:'en-GB',NGN:'en-NG',USD:'en-US',EUR:'de-DE',CAD:'en-CA',
+};
+const isCurrency=(v:unknown):v is Currency=>
+  typeof v==='string'&&CURRENCIES.includes(v as Currency);
+const detectedDeviceCountry=():string|null=>{
+  try {
+    const locale=Intl.DateTimeFormat().resolvedOptions().locale.replace(/_/g,'-');
+    const region=locale.split('-').find(part=>Object.prototype.hasOwnProperty.call(COUNTRIES,part.toUpperCase()));
+    return region?.toUpperCase()||null;
+  }catch{return null;}
+};
+export function currencyFromCountry(country:unknown):Currency {
+  return typeof country==='string'&&COUNTRIES[country.toUpperCase()]||'GBP';
+}
+let state:DisplayState={currency:currencyFromCountry(detectedDeviceCountry()),rate:null,date:null,ready:false};
+let rates:Partial<Record<RateCurrency,number>>={};
+let geoCountry:string|null=null;
+let promoterCountry:string|null=null;
+let manuallySelected:Currency|null=null;
 let loading:Promise<void>|null=null;
 const listeners=new Set<(next:DisplayState)=>void>();
 function notify(){for(const callback of listeners)callback({...state});}
-function nigeriaLocale(){
-  const locale=Intl.DateTimeFormat().resolvedOptions().locale;
-  return /-NG\b/i.test(locale);
+function autoCurrency():Currency{
+  return currencyFromCountry(promoterCountry||geoCountry||detectedDeviceCountry());
+}
+/** Promoters default to the country saved in their business profile, not GPS. */
+export function setPromoterDisplayCountry(country:string|null){
+  promoterCountry=country;
+  if(manuallySelected===null){state={...state,currency:autoCurrency()};notify();}
 }
 async function load(){
   if(loading)return loading;
   loading=(async()=>{
-    let saved:string|null=null;
-    try{saved=await SecureStore.getItemAsync(KEY);}catch{}
-    if(saved==='NGN'||saved==='GBP'){state={...state,currency:saved};notify();}
     try{
-      const response=await fetch(WEB,{headers:{'Accept':'application/json'}});
-      if(!response.ok)throw Error('Unable to load exchange rate');
+      const saved=await SecureStore.getItemAsync(KEY);
+      manuallySelected=isCurrency(saved)?saved:null;
+      state={...state,currency:manuallySelected||autoCurrency()};
+      notify();
+    }catch{}
+    try{
+      const response=await fetch(WEB,{headers:{Accept:'application/json'}});
+      if(!response.ok)throw Error('Unable to retrieve display rates');
       const result=await response.json();
-      const rate=Number(result.displayRate);
-      const preferred:Currency=result.country==='NG'||(!result.country&&nigeriaLocale())?'NGN':'GBP';
-      state={currency:saved==='NGN'||saved==='GBP'?saved:preferred,
-        rate:Number.isFinite(rate)&&rate>0?rate:null,date:result.rateDate||null,ready:true};
+      const country=typeof result.country==='string'?result.country.toUpperCase():null;
+      geoCountry=country&&COUNTRIES[country]?country:null;
+      const found:Partial<Record<RateCurrency,number>>={};
+      for(const code of ['NGN','USD','EUR','CAD'] as const){
+        const n=Number(result.displayRates?.[code]??(code==='NGN'?result.displayRate:null));
+        if(Number.isFinite(n)&&n>0)found[code]=n;
+      }
+      rates=found;
+      state={...state,currency:manuallySelected||autoCurrency(),rate:null,
+        date:typeof result.rateDate==='string'?result.rateDate:null,ready:true};
     }catch{
-      state={...state,currency:saved==='NGN'||saved==='GBP'?saved:nigeriaLocale()?'NGN':'GBP',ready:true};
+      state={...state,currency:manuallySelected||autoCurrency(),ready:true};
     }
+    const selected=state.currency;
+    state={...state,rate:selected==='GBP'?null:rates[selected]??null};
     notify();
   })();
   return loading;
@@ -38,13 +77,20 @@ export function useDisplayCurrency(){
   const [current,setCurrent]=useState(state);
   useEffect(()=>{listeners.add(setCurrent);setCurrent({...state});void load();return()=>{listeners.delete(setCurrent);};},[]);
   function setCurrency(currency:Currency){
-    state={...state,currency};notify();
+    if(!isCurrency(currency))return;
+    manuallySelected=currency;
+    state={...state,currency,rate:currency==='GBP'?null:rates[currency]??null};
+    notify();
     void SecureStore.setItemAsync(KEY,currency).catch(()=>{});
   }
   function money(gbp:number){
-    if(current.currency==='NGN'&&current.rate!==null)
-      return new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(gbp*current.rate);
+    if(current.currency!=='GBP'&&current.rate!==null)
+      return new Intl.NumberFormat(LOCALES[current.currency],{
+        style:'currency',currency:current.currency,maximumFractionDigits:2,
+      }).format(gbp*current.rate);
+    // Never falsely label GBP amounts USD/EUR/CAD when no FX quote exists.
     return new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(gbp);
   }
-  return {...current,setCurrency,money,approximate:current.currency==='NGN'&&current.rate!==null};
+  return {...current,setCurrency,money,
+    approximate:current.currency!=='GBP'&&current.rate!==null};
 }
