@@ -34,3 +34,14 @@ export function dateInVenueZone(value:string,zone:string):string {
    hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(date);}
  catch{return new Intl.DateTimeFormat('en-GB').format(date);}
 }
+
+export function venueLocalDateParts(value:string|null|undefined,zone:string):{date:string;time:string} {
+  if(!value)return {date:'',time:''};
+  const date=new Date(value);
+  if(Number.isNaN(date.getTime()))return {date:'',time:''};
+  const formatted=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'2-digit',
+    day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date);
+  const p=(type:string)=>formatted.find(item=>item.type===type)?.value||'';
+  return {date:`${p('year')}-${p('month')}-${p('day')}`,
+    time:`${p('hour')}:${p('minute')}`};
+}
