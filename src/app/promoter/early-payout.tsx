@@ -3,7 +3,7 @@ import { File as ExpoFile } from 'expo-file-system';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet,
-  Text, TextInput, View,
+  Text, TextInput, View, useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -67,6 +67,8 @@ function formatDate(value: string) {
 }
 
 export default function PromoterEarlyPayoutScreen() {
+  const dark = useColorScheme() === 'dark';
+  const styles = dark ? darkStyles : lightStyles;
   const { sessionToken, user } = useAuth();
   const [events, setEvents] = useState<EventOption[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -285,7 +287,7 @@ export default function PromoterEarlyPayoutScreen() {
       </View>
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor="#7c3aed" />}>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={dark ? "#b895fa" : "#7c3aed"} />}>
         <Text style={styles.eyebrow}>OUTNOW PROMOTER PORTAL</Text>
         <Text style={styles.title}>Early payout applications</Text>
         <Text style={styles.description}>Apply for eligibility review before your event. OutNow will check seven mandatory requirements and financial exposure. This feature does not send money.</Text>
@@ -331,13 +333,13 @@ export default function PromoterEarlyPayoutScreen() {
               </View>}
               <Text style={styles.label}>Amount requested (£)</Text>
               <TextInput style={styles.input} keyboardType="decimal-pad" placeholder="e.g. 1500.00"
-                placeholderTextColor="#9ca3af" value={amount} onChangeText={setAmount} maxLength={12} />
+                placeholderTextColor={dark ? "#a49ab4" : "#9ca3af"} value={amount} onChangeText={setAmount} maxLength={12} />
               {!!selectedEvent?.earlyPayout && Number(amount) > selectedEvent.earlyPayout.absoluteRemaining && <Text style={styles.errorText}>Exceeds the remaining 50% cap for this event.</Text>}
 
               <Text style={styles.label}>Purpose of the request</Text>
               <TextInput style={[styles.input, styles.multiline]} multiline textAlignVertical="top"
                 placeholder="Describe how funds would support this event (at least 15 characters)"
-                placeholderTextColor="#9ca3af" value={purpose} onChangeText={setPurpose} maxLength={1000} />
+                placeholderTextColor={dark ? "#a49ab4" : "#9ca3af"} value={purpose} onChangeText={setPurpose} maxLength={1000} />
 
               <Text style={styles.help}>Upload each supporting document (PDF, JPG or PNG, max 4 MB). Only authorised OutNow admins may download them. Do not upload IDs or selfies here — use Stripe Identity.</Text>
               {EVIDENCE_TYPES.map(kind => (
@@ -349,7 +351,7 @@ export default function PromoterEarlyPayoutScreen() {
                   </Pressable>
                 </View>
               ))}
-              <View style={{ backgroundColor: '#211a32', borderRadius: 12, borderWidth: 1, borderColor: '#675283', padding: 12, marginTop: 14 }}>
+              <View style={{ backgroundColor: dark ? '#211a32' : '#f5f3ff', borderRadius: 12, borderWidth: 1, borderColor: dark ? '#675283' : '#ddd6fe', padding: 12, marginTop: 14 }}>
                 <Text style={styles.cardTitle}>GBP Early Payout Terms &amp; Conditions</Text>
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: showTerms }} onPress={() => setShowTerms(!showTerms)}>
                   <Text style={styles.link}>{showTerms ? 'Hide full terms ↑' : 'Read full terms ↓'}</Text>
@@ -417,7 +419,7 @@ export default function PromoterEarlyPayoutScreen() {
                             </Pressable>}
                         </View>;
                       })}
-                      <View style={{ backgroundColor: '#f5f3ff', padding: 14, borderRadius: 12, marginTop: 12, gap: 7 }}>
+                      <View style={{ backgroundColor: dark ? '#231b34' : '#f5f3ff', padding: 14, borderRadius: 12, marginTop: 12, gap: 7 }}>
                         <Text style={styles.cardTitle}>Advance funding and recovery</Text>
                         <Text style={styles.muted}>Requested: {formatMoney(app.amount)} · Approved: {app.approvedAmount == null ? 'Pending' : formatMoney(app.approvedAmount)}</Text>
                         <Text style={styles.muted}>Funding recorded: {formatMoney(app.fundedAmount ?? 0)} · Recovery offsets: {formatMoney(app.totalRecovered ?? 0)}</Text>
@@ -436,14 +438,14 @@ export default function PromoterEarlyPayoutScreen() {
                         ))}
                         {!app.recoveryEntries?.length && <Text style={styles.muted}>No recovery deductions or adjustments recorded.</Text>}
                       </View>
-                      {!!app.fundingAgreement && <View style={{ borderWidth: 1, borderColor: '#c4b5fd', borderRadius: 12, padding: 14, marginTop: 12, gap: 9 }}>
+                      {!!app.fundingAgreement && <View style={{ borderWidth: 1, borderColor: dark ? '#675283' : '#c4b5fd', borderRadius: 12, padding: 14, marginTop: 12, gap: 9 }}>
                         <Text style={styles.cardTitle}>Separate GBP funding agreement</Text>
                         <Text style={styles.muted}>Agreement amount: {formatMoney(app.fundingAgreement.amount)}</Text>
                         <Text style={styles.muted}>Agreement version: {app.fundingAgreement.version}</Text>
                         <Text style={styles.help}>This is distinct from the application terms. Read the entire agreement before signing.</Text>
-                        <View style={{ maxHeight: 260, borderColor: '#ddd6fe', borderWidth: 1, borderRadius: 9, padding: 10 }}>
+                        <View style={{ maxHeight: 260, borderColor: dark ? '#514065' : '#ddd6fe', borderWidth: 1, borderRadius: 9, padding: 10 }}>
                           <ScrollView nestedScrollEnabled>
-                            <Text selectable style={{ color: '#374151', fontSize: 12, lineHeight: 19 }}>{app.fundingAgreement.text}</Text>
+                            <Text selectable style={{ color: dark ? '#e7dff2' : '#374151', fontSize: 12, lineHeight: 19 }}>{app.fundingAgreement.text}</Text>
                           </ScrollView>
                         </View>
                         {app.fundingAgreement.signed ? <>
@@ -453,7 +455,7 @@ export default function PromoterEarlyPayoutScreen() {
                           <Text style={styles.label}>Full legal name of authorised signatory</Text>
                           <TextInput style={styles.input} value={signerNames[app.id] || ''}
                             onChangeText={value => setSignerNames(old => ({ ...old, [app.id]: value }))}
-                            autoCapitalize="words" placeholder="Legal name" placeholderTextColor="#9ca3af" maxLength={150}/>
+                            autoCapitalize="words" placeholder="Legal name" placeholderTextColor={dark ? "#a49ab4" : "#9ca3af"} maxLength={150}/>
                           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!agreementAccepted[app.id] }}
                             style={styles.agreement} onPress={() => setAgreementAccepted(old => ({ ...old, [app.id]: !old[app.id] }))}>
                             <Text style={styles.checkbox}>{agreementAccepted[app.id] ? '☑' : '☐'}</Text>
@@ -478,55 +480,60 @@ export default function PromoterEarlyPayoutScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f8f7ff' },
+function createStyles(dark: boolean) {
+  return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: (dark ? '#0d0b14' : '#f8f7ff') },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 12 },
-  headerTitle: { fontSize: 17, color: '#111827', fontWeight: '800' },
-  backButton: { height: 38, width: 38, backgroundColor: '#fff', borderRadius: 19, borderWidth: 1, borderColor: '#e9e5fa', alignItems: 'center', justifyContent: 'center' },
-  backText: { fontSize: 30, color: '#111827', marginTop: -5 },
-  refreshText: { fontSize: 25, color: '#7c3aed' },
+  headerTitle: { fontSize: 17, color: (dark ? '#f8f5ff' : '#111827'), fontWeight: '800' },
+  backButton: { height: 38, width: 38, backgroundColor: (dark ? '#171320' : '#fff'), borderRadius: 19, borderWidth: 1, borderColor: (dark ? '#342a48' : '#e9e5fa'), alignItems: 'center', justifyContent: 'center' },
+  backText: { fontSize: 30, color: (dark ? '#f8f5ff' : '#111827'), marginTop: -5 },
+  refreshText: { fontSize: 25, color: (dark ? '#9866f6' : '#7c3aed') },
   content: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 55, gap: 17 },
-  eyebrow: { color: '#7c3aed', fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
-  title: { color: '#111827', fontSize: 29, fontWeight: '900' },
-  description: { color: '#566074', lineHeight: 21, fontSize: 13 },
-  card: { backgroundColor: '#fff', borderColor: '#e5e0f3', borderWidth: 1, borderRadius: 20, padding: 18, gap: 8 },
-  cardTitle: { color: '#111827', fontSize: 18, fontWeight: '900', marginBottom: 6 },
-  label: { color: '#374151', fontWeight: '800', fontSize: 12, marginTop: 12 },
-  input: { borderWidth: 1, borderColor: '#ddd6fe', backgroundColor: '#faf9ff', paddingHorizontal: 13, paddingVertical: 13, borderRadius: 11, color: '#111827', minHeight: 48, fontSize: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  inputText: { flex: 1, fontSize: 13, color: '#111827' },
-  placeholder: { flex: 1, color: '#9ca3af', fontSize: 13 },
-  arrow: { fontSize: 19, color: '#6d28d9' },
+  eyebrow: { color: (dark ? '#9866f6' : '#7c3aed'), fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
+  title: { color: (dark ? '#f8f5ff' : '#111827'), fontSize: 29, fontWeight: '900' },
+  description: { color: (dark ? '#b8adc9' : '#566074'), lineHeight: 21, fontSize: 13 },
+  card: { backgroundColor: (dark ? '#171320' : '#fff'), borderColor: (dark ? '#392e4c' : '#e5e0f3'), borderWidth: 1, borderRadius: 20, padding: 18, gap: 8 },
+  cardTitle: { color: (dark ? '#f8f5ff' : '#111827'), fontSize: 18, fontWeight: '900', marginBottom: 6 },
+  label: { color: (dark ? '#e7dff2' : '#374151'), fontWeight: '800', fontSize: 12, marginTop: 12 },
+  input: { borderWidth: 1, borderColor: (dark ? '#514065' : '#ddd6fe'), backgroundColor: (dark ? '#211a2f' : '#faf9ff'), paddingHorizontal: 13, paddingVertical: 13, borderRadius: 11, color: (dark ? '#f8f5ff' : '#111827'), minHeight: 48, fontSize: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  inputText: { flex: 1, fontSize: 13, color: (dark ? '#f8f5ff' : '#111827') },
+  placeholder: { flex: 1, color: (dark ? '#a49ab4' : '#9ca3af'), fontSize: 13 },
+  arrow: { fontSize: 19, color: (dark ? '#c4b5fd' : '#6d28d9') },
   multiline: { minHeight: 83 },
-  eventList: { backgroundColor: '#f7f4ff', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#ddd6fe' },
-  eventItem: { padding: 14, borderBottomColor: '#e5e0f3', borderBottomWidth: 1 },
-  eventName: { color: '#111827', fontWeight: '800', fontSize: 14 },
-  help: { color: '#6b7280', fontSize: 11, lineHeight: 17, marginTop: 9 },
-  fileButton: { borderWidth: 1, borderColor: '#a78bfa', borderRadius: 11, backgroundColor: '#f5f3ff', padding: 14, marginTop: 6 },
-  fileButtonText: { color: '#6d28d9', fontSize: 12, fontWeight: '800' },
+  eventList: { backgroundColor: (dark ? '#20192e' : '#f7f4ff'), borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: (dark ? '#514065' : '#ddd6fe') },
+  eventItem: { padding: 14, borderBottomColor: (dark ? '#392e4c' : '#e5e0f3'), borderBottomWidth: 1 },
+  eventName: { color: (dark ? '#f8f5ff' : '#111827'), fontWeight: '800', fontSize: 14 },
+  help: { color: (dark ? '#b3a8c2' : '#6b7280'), fontSize: 11, lineHeight: 17, marginTop: 9 },
+  fileButton: { borderWidth: 1, borderColor: (dark ? '#8061b7' : '#a78bfa'), borderRadius: 11, backgroundColor: (dark ? '#231b34' : '#f5f3ff'), padding: 14, marginTop: 6 },
+  fileButtonText: { color: (dark ? '#c4b5fd' : '#6d28d9'), fontSize: 12, fontWeight: '800' },
   evidenceRow: { paddingVertical: 8, gap: 4 },
-  uploaded: { color: '#15803d' },
-  muted: { color: '#6b7280', fontSize: 12, lineHeight: 18 },
+  uploaded: { color: (dark ? '#86efac' : '#15803d') },
+  muted: { color: (dark ? '#b3a8c2' : '#6b7280'), fontSize: 12, lineHeight: 18 },
   agreement: { flexDirection: 'row', gap: 12, paddingVertical: 14, alignItems: 'flex-start' },
-  checkbox: { color: '#7c3aed', fontSize: 24, marginTop: -3 },
-  agreementText: { color: '#374151', flex: 1, lineHeight: 19, fontSize: 12 },
-  primary: { paddingVertical: 15, minHeight: 48, borderRadius: 12, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' },
+  checkbox: { color: (dark ? '#9866f6' : '#7c3aed'), fontSize: 24, marginTop: -3 },
+  agreementText: { color: (dark ? '#e7dff2' : '#374151'), flex: 1, lineHeight: 19, fontSize: 12 },
+  primary: { paddingVertical: 15, minHeight: 48, borderRadius: 12, backgroundColor: (dark ? '#9866f6' : '#7c3aed'), alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.5 },
   primaryText: { color: '#fff', fontSize: 13, fontWeight: '900' },
-  disclaimer: { color: '#6b7280', textAlign: 'center', fontSize: 11, marginTop: 5 },
-  application: { borderTopWidth: 1, borderTopColor: '#ede9f7', paddingTop: 14, paddingBottom: 10, marginTop: 10, gap: 6 },
-  money: { color: '#6d28d9', fontWeight: '900', fontSize: 18, marginTop: 3 },
-  progressTrack: { height: 7, backgroundColor: '#eee8fa', borderRadius: 8, overflow: 'hidden', marginTop: 10 },
-  progressFill: { backgroundColor: '#7c3aed', height: 7, borderRadius: 8 },
-  link: { color: '#7c3aed', fontWeight: '800', marginTop: 8, fontSize: 12 },
-  checkRow: { flexDirection: 'row', gap: 12, borderBottomWidth: 1, borderBottomColor: '#f0edf8', paddingVertical: 9 },
-  checkIndicator: { color: '#9ca3af', fontWeight: '900', fontSize: 21 },
+  disclaimer: { color: (dark ? '#b3a8c2' : '#6b7280'), textAlign: 'center', fontSize: 11, marginTop: 5 },
+  application: { borderTopWidth: 1, borderTopColor: (dark ? '#3a304c' : '#ede9f7'), paddingTop: 14, paddingBottom: 10, marginTop: 10, gap: 6 },
+  money: { color: (dark ? '#c4b5fd' : '#6d28d9'), fontWeight: '900', fontSize: 18, marginTop: 3 },
+  progressTrack: { height: 7, backgroundColor: (dark ? '#332946' : '#eee8fa'), borderRadius: 8, overflow: 'hidden', marginTop: 10 },
+  progressFill: { backgroundColor: (dark ? '#9866f6' : '#7c3aed'), height: 7, borderRadius: 8 },
+  link: { color: (dark ? '#9866f6' : '#7c3aed'), fontWeight: '800', marginTop: 8, fontSize: 12 },
+  checkRow: { flexDirection: 'row', gap: 12, borderBottomWidth: 1, borderBottomColor: (dark ? '#362b48' : '#f0edf8'), paddingVertical: 9 },
+  checkIndicator: { color: (dark ? '#a49ab4' : '#9ca3af'), fontWeight: '900', fontSize: 21 },
   checkVerified: { color: '#16a34a' },
-  checkName: { color: '#111827', fontWeight: '700', fontSize: 12 },
-  reviewNote: { color: '#374151', fontSize: 12, lineHeight: 18, marginTop: 10, backgroundColor: '#f3f0fd', padding: 11, borderRadius: 8 },
-  errorBox: { padding: 13, backgroundColor: '#fee2e2', borderRadius: 10 },
-  errorText: { color: '#991b1b', fontSize: 13 },
-  successBox: { padding: 13, backgroundColor: '#dcfce7', borderRadius: 10 },
-  successText: { color: '#166534', fontSize: 13 },
+  checkName: { color: (dark ? '#f8f5ff' : '#111827'), fontWeight: '700', fontSize: 12 },
+  reviewNote: { color: (dark ? '#e7dff2' : '#374151'), fontSize: 12, lineHeight: 18, marginTop: 10, backgroundColor: (dark ? '#2a213b' : '#f3f0fd'), padding: 11, borderRadius: 8 },
+  errorBox: { padding: 13, backgroundColor: (dark ? '#341b26' : '#fee2e2'), borderRadius: 10 },
+  errorText: { color: (dark ? '#fda4af' : '#991b1b'), fontSize: 13 },
+  successBox: { padding: 13, backgroundColor: (dark ? '#173326' : '#dcfce7'), borderRadius: 10 },
+  successText: { color: (dark ? '#86efac' : '#166534'), fontSize: 13 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
-  heading: { fontSize: 18, fontWeight: '800', color: '#111827' },
+  heading: { fontSize: 18, fontWeight: '800', color: (dark ? '#f8f5ff' : '#111827') },
 });
+
+}
+const lightStyles = createStyles(false);
+const darkStyles = createStyles(true);
