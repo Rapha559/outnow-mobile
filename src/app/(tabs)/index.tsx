@@ -54,7 +54,7 @@ export default function HomeScreen(){
 
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={styles.safeArea}><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} tintColor="#7c3aed" colors={['#7c3aed']} />}>
     <View style={styles.header}><View><Text style={styles.brand}>OUTNOW</Text><Text style={styles.brandSub}>TICKETS</Text></View><Pressable style={styles.avatar} onPress={()=>router.push('/profile')}><Text style={styles.avatarText}>O</Text></Pressable></View>
-    <View style={styles.hero}><Text style={styles.eyebrow}>DISCOVER WHAT'S HAPPENING</Text><View style={{flexDirection:'row',gap:10,marginBottom:10}}>
+    <View style={styles.hero}><Text style={styles.eyebrow}>DISCOVER WHAT'S HAPPENING</Text><View style={{gap:8,marginBottom:10}}>
     <Text style={{fontWeight:'700',color:'#4b5563',marginBottom:5}}>Your country · {ready ? (COUNTRY_OPTIONS.find(option=>option.code===country)?.name||'Choose your region') : 'Detecting region…'}</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingBottom:10}}>
       {COUNTRY_OPTIONS.map(option=><Pressable key={option.code} onPress={()=>setCountry(option.code)}
@@ -66,10 +66,12 @@ export default function HomeScreen(){
       </Pressable>)}
     </ScrollView>
     <Text style={{fontWeight:'700',color:'#4b5563',marginBottom:5}}>Display currency · {currency}</Text>
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:7}}>
     {(['GBP','USD','CAD','EUR','NGN'] as const).map(value=><Pressable key={value} onPress={()=>setCurrency(value)} accessibilityRole="button"
       style={{borderRadius:10,paddingHorizontal:12,paddingVertical:7,backgroundColor:currency===value?'#ede9fe':'#f3f4f6'}}>
       <Text style={{fontWeight:'800',color:'#6d28d9'}}>{value}</Text>
     </Pressable>)}
+    </View>
   </View>
   <Text style={{color:'#6b7280',fontSize:12,marginBottom:9}}>Country and currency preferences are saved on this device. Estimates are for display only; checkout always confirms the event's selling currency.</Text>
   <Text style={styles.heroTitle}>Your Next Great Experience Starts Here</Text><Text style={styles.heroCopy}>Discover and book tickets for the best events, concerts, festivals, sports and more — all in one place.</Text>{userLocation&&<View style={styles.locationBadge}><Text style={styles.locationBadgeIcon}>⌖</Text><Text style={styles.locationBadgeText}>{userLocation.label}</Text></View>}</View>
