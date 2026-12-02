@@ -21,7 +21,7 @@ type PayoutResponse={
   eventBalances:Array<{id:string;eventId:string;eventTitle:string;eventStatus:string;eventEnd:string;pending:number;available:number;processing:number;paid:number;releasedAt:string|null;expectedPayoutCheckAt:string|null}>;
   payouts:Array<{id:string;amount:number;status:string;createdAt:string;paidAt:string|null;attemptCount:number;statusNote:string|null}>;
 };
-type StripeStatus={success:true;connected:boolean;onboardingDone:boolean;chargesEnabled:boolean;payoutsEnabled:boolean;currentlyDue:string[];pastDue:string[];disabledReason:string|null};
+type StripeStatus={success:true;statusUnavailable?:boolean;connected:boolean;onboardingDone:boolean;chargesEnabled:boolean;payoutsEnabled:boolean;currentlyDue:string[];pastDue:string[];disabledReason:string|null};
 type StripeStart={success:true;url:string};
 type InstantPayoutStatus={
   success:true;
@@ -53,6 +53,7 @@ export default function PromoterPayoutsScreen(){
   const [instantLoading,setInstantLoading]=useState(false);
   const [instantSubmitting,setInstantSubmitting]=useState(false);
   const [error,setError]=useState('');
+  const [stripeError,setStripeError]=useState<string|null>(null);
   const [instantError,setInstantError]=useState('');
   const [notice,setNotice]=useState('');
 
@@ -61,14 +62,17 @@ export default function PromoterPayoutsScreen(){
     try{
       refresh?setRefreshing(true):setLoading(true);
       setError('');
-      const [payouts,stripeStatus]=await Promise.all([
-        apiRequest<PayoutResponse>('/api/mobile/promoter/payouts',{},sessionToken),
-        apiRequest<StripeStatus>('/api/mobile/promoter/stripe',{},sessionToken),
-      ]);
+      // Live Stripe status is informational. A Stripe API failure must not
+      // hide the independent promoter earnings ledger or regular payouts.
+      const payouts=await apiRequest<PayoutResponse>('/api/mobile/promoter/payouts',{},sessionToken);
       setData(payouts);
-      setStripe(stripeStatus);
+      const stripeResult=await apiRequest<StripeStatus>('/api/mobile/promoter/stripe',{},sessionToken)
+        .then(status=>({status,error:null as string|null}))
+        .catch(reason=>({status:null,error:reason instanceof Error?reason.message:'Unable to refresh Stripe status.'}));
+      setStripe(stripeResult.status);
+      setStripeError(stripeResult.error || (stripeResult.status?.statusUnavailable ? 'Live Stripe status is temporarily unavailable.' : null));
 
-      if(stripeStatus.payoutsEnabled && payouts.currency==="GBP"){
+      if(stripeResult.status?.payoutsEnabled && !stripeResult.status.statusUnavailable && payouts.country==="GB" && payouts.currency==="GBP"){
         try{
           setInstantLoading(true);
           setInstantError('');
@@ -136,12 +140,13 @@ export default function PromoterPayoutsScreen(){
   const payoutState=useMemo(()=>{
     if(!data)return null;
     if(data.balance.outstandingDebt>0)return {title:'Payouts temporarily blocked',copy:`£${data.balance.outstandingDebt.toFixed(2)} must be offset by future earnings before another payout can be sent.`};
+    if(stripeError)return {title:'Stripe status needs a refresh',copy:'Your existing payouts and balances remain visible. Stripe eligibility is temporarily unverified.'};
     if(!stripe?.payoutsEnabled)return {title:'Stripe setup required',copy:'Complete Stripe Connect before OutNow can send promoter payouts.'};
     if(data.balance.processing>0)return {title:'Payout processing',copy:`${money(data.balance.processing)} is currently reserved for transfer.`};
     if(data.balance.available>0)return {title:'Ready for next payout run',copy:`${money(data.balance.available)} is available and can be picked up by the next payout job.`};
     if(data.balance.pending>0)return {title:'Waiting for event completion',copy:`${money(data.balance.pending)} is still pending and will be released after the relevant event finishes.`};
     return {title:'No payout waiting',copy:'New eligible sales will appear here automatically.'};
-  },[data,stripe?.payoutsEnabled]);
+  },[data,stripe?.payoutsEnabled,stripeError]);
 
   const isInternational=data?.currency!=='GBP';
   const canApplyForGbpEarlyPayout=data?.country==='GB' && data.currency==='GBP';
@@ -154,10 +159,16 @@ export default function PromoterPayoutsScreen(){
     <Text style={styles.eyebrow}>PROMOTER PORTAL</Text><Text style={styles.title}>Payouts & Stripe</Text><Text style={styles.copy}>See exactly where your money is and what needs to happen before it reaches your Stripe account.</Text>
     {!!notice&&<View style={styles.noticeBox}><Text style={styles.notice}>{notice}</Text></View>}
     {!!error&&<View style={styles.errorBox}><Text style={styles.error}>{error}</Text></View>}
+    {!!stripeError&&!!data&&<View style={styles.errorBox}>
+      <Text style={styles.error}>Stripe account status could not be refreshed. Your payout balances are still available below.</Text>
+      <Pressable accessibilityRole="button" onPress={()=>void load(true)}>
+        <Text style={styles.error}>Retry Stripe status</Text>
+      </Pressable>
+    </View>}
     {loading?<View style={styles.state}><ActivityIndicator size="large" color="#7c3aed"/></View>:data&&<>
-      <View style={styles.stripeCard}><View style={{flex:1}}><Text style={styles.label}>STRIPE CONNECT</Text><Text style={styles.stripeTitle}>{isInternational?'Stripe verified · live transfer locked':stripe?.payoutsEnabled?'Ready for payouts':stripe?.connected?'Setup needs attention':'Not connected'}</Text><Text style={styles.copy}>{isInternational?'A connected test account does not authorise live ticket charges or foreign-country transfers.':stripe?.payoutsEnabled?'Charges and payouts are enabled.':stripe?.connected?'Complete any remaining Stripe requirements.':'Connect your Stripe account to receive promoter payouts.'}</Text></View><View style={[styles.dot,stripe?.payoutsEnabled&&styles.dotGood]}/></View>
-      {!stripe?.payoutsEnabled&&<Pressable disabled={connecting} style={styles.primary} onPress={()=>void connectStripe()}>{connecting?<ActivityIndicator color="#fff"/>:<Text style={styles.primaryText}>{stripe?.connected?'Continue Stripe setup':'Connect Stripe'}</Text>}</Pressable>}
-      {!!stripe?.connected&&<Pressable disabled={connecting} style={styles.secondary} onPress={()=>void openStripeDashboard()}><Text style={styles.secondaryText}>Open Stripe dashboard</Text></Pressable>}
+      <View style={styles.stripeCard}><View style={{flex:1}}><Text style={styles.label}>STRIPE CONNECT</Text><Text style={styles.stripeTitle}>{stripeError?'Stripe status temporarily unavailable':isInternational?'Stripe verified · live transfer locked':stripe?.payoutsEnabled?'Ready for payouts':stripe?.connected?'Setup needs attention':'Not connected'}</Text><Text style={styles.copy}>{stripeError?'Your Stripe connection has not been changed. Retry to refresh its status.':isInternational?'A connected test account does not authorise live ticket charges or foreign-country transfers.':stripe?.payoutsEnabled?'Charges and payouts are enabled.':stripe?.connected?'Complete any remaining Stripe requirements.':'Connect your Stripe account to receive promoter payouts.'}</Text></View><View style={[styles.dot,stripe?.payoutsEnabled&&styles.dotGood]}/></View>
+      {!stripeError&&!stripe?.payoutsEnabled&&<Pressable disabled={connecting} style={styles.primary} onPress={()=>void connectStripe()}>{connecting?<ActivityIndicator color="#fff"/>:<Text style={styles.primaryText}>{stripe?.connected?'Continue Stripe setup':'Connect Stripe'}</Text>}</Pressable>}
+      {!stripeError&&!!stripe?.connected&&<Pressable disabled={connecting} style={styles.secondary} onPress={()=>void openStripeDashboard()}><Text style={styles.secondaryText}>Open Stripe dashboard</Text></Pressable>}
       <Pressable style={styles.secondary} onPress={()=>void load(true)}><Text style={styles.secondaryText}>Refresh Stripe status</Text></Pressable>
 
       {isInternational&&<View style={styles.statusCard}>
