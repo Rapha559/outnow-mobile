@@ -1,6 +1,6 @@
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
@@ -15,6 +15,8 @@ const documents: Array<{type:DocumentType; label:string; description:string}> = 
 ];
 
 export function PromoterIdentityCard() {
+  const dark = useColorScheme() === 'dark';
+  const styles = useMemo(() => createStyles(dark), [dark]);
   const { sessionToken, user } = useAuth();
   const [status, setStatus] = useState('NOT_STARTED');
   const [loading, setLoading] = useState(true);
@@ -77,7 +79,7 @@ export function PromoterIdentityCard() {
       <Text style={styles.copy}>{descriptions[status] || 'Check your current identity status.'}</Text>
       <Text style={styles.note}>Stripe handles document and selfie collection. OutNow does not store your ID images. This check is separate from Stripe Connect.</Text>
       {!!error && <Text style={styles.error}>{error}</Text>}
-      {loading ? <ActivityIndicator color="#7c3aed" /> : (
+      {loading ? <ActivityIndicator color={dark ? "#c4b5fd" : "#7c3aed"} /> : (
         <View style={styles.actions}>
           {status !== 'VERIFIED' && status !== 'PROCESSING' && (
             <>
@@ -112,23 +114,54 @@ export function PromoterIdentityCard() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { marginTop: 18, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: '#ddd6fe', backgroundColor: '#faf7ff' },
-  eyebrow: { fontSize: 10, color: '#7c3aed', fontWeight: '900', letterSpacing: 1.3 },
-  title: { fontSize: 20, color: '#111827', fontWeight: '900', marginTop: 8 },
-  copy: { fontSize: 13, color: '#374151', lineHeight: 20, marginTop: 8 },
-  note: { fontSize: 11, color: '#6b7280', lineHeight: 17, marginTop: 8 },
-  error: { fontSize: 12, color: '#b91c1c', marginTop: 10 },
+function createStyles(dark: boolean) {
+  const colors = dark ? {
+    panel: '#1c1628',
+    border: '#4a3a60',
+    text: '#f5f1ff',
+    muted: '#c5b9d6',
+    note: '#b8abc9',
+    accent: '#c4b5fd',
+    accentStrong: '#a78bfa',
+    choiceBg: '#120e1b',
+    selectedBg: '#34234c',
+    selectedBorder: '#a78bfa',
+    error: '#fda4af',
+    button: '#7c3aed',
+    secondaryText: '#d8c5ff',
+  } : {
+    panel: '#faf7ff',
+    border: '#ddd6fe',
+    text: '#111827',
+    muted: '#374151',
+    note: '#6b7280',
+    accent: '#7c3aed',
+    accentStrong: '#6d28d9',
+    choiceBg: '#ffffff',
+    selectedBg: '#f3e8ff',
+    selectedBorder: '#7c3aed',
+    error: '#b91c1c',
+    button: '#7c3aed',
+    secondaryText: '#6d28d9',
+  };
+  return StyleSheet.create({
+  card: { marginTop: 18, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
+  eyebrow: { fontSize: 10, color: colors.accent, fontWeight: '900', letterSpacing: 1.3 },
+  title: { fontSize: 20, color: colors.text, fontWeight: '900', marginTop: 8 },
+  copy: { fontSize: 13, color: colors.muted, lineHeight: 20, marginTop: 8 },
+  note: { fontSize: 11, color: colors.note, lineHeight: 17, marginTop: 8 },
+  error: { fontSize: 12, color: colors.error, marginTop: 10 },
   actions: { marginTop: 12, gap: 10 },
-  button: { minHeight: 48, borderRadius: 12, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center', padding: 10 },
-  buttonText: { color: '#fff', fontWeight: '900', fontSize: 13 },
-  secondary: { minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#c4b5fd' },
-  secondaryText: { color: '#6d28d9', fontWeight: '800', fontSize: 12 },
-  choiceLabel: { color: '#312e81', fontSize: 13, fontWeight: '900' },
-  documentOption: { padding: 12, minHeight: 62, borderRadius: 12, flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: '#fff', borderColor: '#ddd6fe', borderWidth: 1 },
-  documentSelected: { borderColor: '#7c3aed', backgroundColor: '#f3e8ff' },
-  radioIndicator: { fontSize: 22, color: '#7c3aed' },
-  documentName: { fontSize: 13, color: '#111827', fontWeight: '800' },
-  documentDescription: { fontSize: 11, marginTop: 3, color: '#6b7280' },
+  button: { minHeight: 48, borderRadius: 12, backgroundColor: colors.button, alignItems: 'center', justifyContent: 'center', padding: 10 },
+  buttonText: { color: '#ffffff', fontWeight: '900', fontSize: 13 },
+  secondary: { minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.selectedBorder },
+  secondaryText: { color: colors.secondaryText, fontWeight: '800', fontSize: 12 },
+  choiceLabel: { color: colors.text, fontSize: 13, fontWeight: '900' },
+  documentOption: { padding: 12, minHeight: 62, borderRadius: 12, flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: colors.choiceBg, borderColor: colors.border, borderWidth: 1 },
+  documentSelected: { borderColor: colors.selectedBorder, backgroundColor: colors.selectedBg },
+  radioIndicator: { fontSize: 22, color: colors.accentStrong },
+  documentName: { fontSize: 13, color: colors.text, fontWeight: '800' },
+  documentDescription: { fontSize: 11, marginTop: 3, color: colors.note },
   buttonDisabled: { opacity: 0.5 },
-});
+  });
+}
