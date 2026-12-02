@@ -35,6 +35,7 @@ export default function CreateEventScreen() {
   const { user, sessionToken } = useAuth();
   const [businessCountry,setBusinessCountry]=useState<SupportedCountry>('GB');
   const [pricingCurrency,setPricingCurrency]=useState<SellingCurrency>('GBP');
+  const [accessMode,setAccessMode]=useState<'PUBLIC'|'UNLISTED'|'PRIVATE'>('PUBLIC');
   const [venueCountry,setVenueCountry]=useState<SupportedCountry>('GB');
   const [venueZone,setVenueZone]=useState('Europe/London');
   const nonUK=businessCountry!=='GB';
@@ -142,6 +143,7 @@ export default function CreateEventScreen() {
           title, description, ageRestriction, headlinerName, headlinerImageUrl, category, eventDate, startTime, doorsOpenTime, endDate, endTime,
           venue, address, city, postcode, image, refundPolicy,
           venueCountry,venueTimeZone:venueZone,pricingCurrency,
+          accessMode:businessCountry==='NG'&&pricingCurrency==='NGN'&&seatingMode==='GENERAL_ADMISSION'?accessMode:'PUBLIC',
           ticketTaxTreatment:'UK_STANDARD'===ticketTaxTreatment||taxProfile.vatRegistered?ticketTaxTreatment:'UK_STANDARD',taxQualificationConfirmed,
           salesStart:salesStart.trim(),salesEnd:salesEnd.trim(),waitlistEnabled,waitlistOpensAt:waitlistOpensAt.trim(),waitlistClosesAt:waitlistClosesAt.trim(),waitlistNotifyOnSale,waitlistMessage:waitlistMessage.trim(),
           seatingMode,seatingTemplateId:seatingMode==='GENERAL_ADMISSION'?undefined:seatingTemplateId,
@@ -189,6 +191,15 @@ export default function CreateEventScreen() {
           </Pressable>)}
       </View>
       {pricingCurrency==='NGN'&&<Text style={styles.helper}>Nigeria native paid sales are on hold. Only free NGN events can be submitted for review.</Text>}
+      {businessCountry==='NG'&&pricingCurrency==='NGN'&&seatingMode==='GENERAL_ADMISSION'&&<>
+        <Text style={styles.label}>Event visibility · Free Nigerian events</Text>
+        <View style={styles.chips}>{(['PUBLIC','UNLISTED','PRIVATE'] as const).map(value=>
+          <Pressable key={value} onPress={()=>setAccessMode(value)}
+            style={[styles.chip,accessMode===value&&styles.chipSelected]}>
+            <Text style={[styles.chipText,accessMode===value&&styles.chipTextSelected]}>{value}</Text>
+          </Pressable>)}</View>
+        <Text style={styles.helper}>Private means invitation only. Each guest verifies their invited email before receiving QR tickets, with no account required.</Text>
+      </>}
       {nonUK&&<Text style={styles.helper}>International events may be submitted for review, but live paid sales require country-specific approval.</Text>}
     </Section>
     <Section title="Date & time"><Text style={styles.helper}>Event times are local to the venue: {venueZone}. Dates are converted securely before saving.</Text><Field label="Event date *" value={eventDate} onChangeText={setEventDate} placeholder="YYYY-MM-DD"/><View style={styles.twoCol}><View style={styles.flex}><Field label="Start *" value={startTime} onChangeText={setStartTime} placeholder="19:30"/></View><View style={styles.flex}><Field label="Doors" value={doorsOpenTime} onChangeText={setDoorsOpenTime} placeholder="18:30"/></View></View><Field label="End time" value={endTime} onChangeText={setEndTime} placeholder="23:30"/><Field label="End date (optional)" value={endDate} onChangeText={setEndDate} placeholder="YYYY-MM-DD"/><Text style={styles.helper}>Leave the end date blank to use the next day when the end time is earlier than the start time.</Text></Section>
