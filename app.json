@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "OutNow Tickets",
@@ -14,8 +15,8 @@
       "usesAppleSignIn": true,
       "infoPlist": {
         "NSCameraUsageDescription": "OutNow Tickets uses your camera to scan event ticket QR codes at check-in.",
-        "NSLocationWhenInUseUsageDescription": "OutNow Tickets needs your location to securely process in-person payments with Stripe Terminal.",
-        "NSBluetoothAlwaysUsageDescription": "OutNow Tickets uses Bluetooth to connect secure Stripe card readers."
+        "NSLocationWhenInUseUsageDescription": "OutNow Tickets uses your location to find nearby events and securely process in-person payments.",
+        "NSBluetoothAlwaysUsageDescription": "OutNow Tickets uses Bluetooth to connect supported Stripe card readers."
       },
       "associatedDomains": [
         "applinks:outnowtickets.com",
@@ -67,9 +68,9 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA",
+        "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.BLUETOOTH_CONNECT",
-        "android.permission.BLUETOOTH_SCAN",
-        "android.permission.ACCESS_FINE_LOCATION"
+        "android.permission.BLUETOOTH_SCAN"
       ]
     },
     "web": {
@@ -150,7 +151,8 @@
             "minSdkVersion": 26
           }
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,
