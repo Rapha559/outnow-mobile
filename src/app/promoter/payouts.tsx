@@ -21,7 +21,7 @@ type PayoutResponse={
   eventBalances:Array<{id:string;eventId:string;eventTitle:string;eventStatus:string;eventEnd:string;pending:number;available:number;processing:number;paid:number;releasedAt:string|null;expectedPayoutCheckAt:string|null}>;
   payouts:Array<{id:string;amount:number;status:string;createdAt:string;paidAt:string|null;attemptCount:number;statusNote:string|null}>;
 };
-type StripeStatus={success:true;connected:boolean;onboardingDone:boolean;chargesEnabled:boolean;payoutsEnabled:boolean;currentlyDue:string[];pastDue:string[];disabledReason:string|null};
+type StripeStatus={success:true;statusUnavailable?:boolean;connected:boolean;onboardingDone:boolean;chargesEnabled:boolean;payoutsEnabled:boolean;currentlyDue:string[];pastDue:string[];disabledReason:string|null};
 type StripeStart={success:true;url:string};
 type InstantPayoutStatus={
   success:true;
@@ -70,9 +70,9 @@ export default function PromoterPayoutsScreen(){
         .then(status=>({status,error:null as string|null}))
         .catch(reason=>({status:null,error:reason instanceof Error?reason.message:'Unable to refresh Stripe status.'}));
       setStripe(stripeResult.status);
-      setStripeError(stripeResult.error);
+      setStripeError(stripeResult.error || (stripeResult.status?.statusUnavailable ? 'Live Stripe status is temporarily unavailable.' : null));
 
-      if(stripeResult.status?.payoutsEnabled && payouts.country==="GB" && payouts.currency==="GBP"){
+      if(stripeResult.status?.payoutsEnabled && !stripeResult.status.statusUnavailable && payouts.country==="GB" && payouts.currency==="GBP"){
         try{
           setInstantLoading(true);
           setInstantError('');
