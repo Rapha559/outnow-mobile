@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
@@ -13,6 +13,9 @@ type InviteResponse={success:true;message?:string;guests?:Array<{id:string;name:
 const modes=['PUBLIC','UNLISTED','PRIVATE'];
 
 export default function PrivateEventGuests(){
+  const scheme=useColorScheme();
+  const dark=scheme==="dark";
+  const styles=useMemo(()=>createStyles(dark),[dark]);
   const params=useLocalSearchParams<{id:string}>();const id=Array.isArray(params.id)?params.id[0]:params.id;
   const {sessionToken,user}=useAuth();
   const [data,setData]=useState<PrivateResponse|null>(null);const [loading,setLoading]=useState(true);
@@ -66,10 +69,10 @@ export default function PrivateEventGuests(){
   }
   const button=(text:string,fn:()=>void,secondary=false,disabled=false)=><Pressable disabled={working||disabled}
     style={[styles.button,secondary&&styles.buttonAlt,(working||disabled)&&styles.disabled]} onPress={fn}>
-      <Text style={styles.buttonText}>{text}</Text></Pressable>;
+      <Text style={[styles.buttonText,secondary&&styles.buttonAltText]}>{text}</Text></Pressable>;
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={{flex:1}}>
     <ScrollView contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} tintColor="#a78bfa"/>}>
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} tintColor={dark?"#a78bfa":"#6d28d9"}/>}>
       <Pressable onPress={()=>router.back()}><Text style={styles.link}>‹ Back to event</Text></Pressable>
       <Text style={styles.eyebrow}>OUTNOW PRIVATE EVENTS</Text><Text style={styles.title}>Guest list & invitations</Text>
       <Text style={styles.sub}>Verified invitations for free Nigerian weddings and celebrations. No payment or OutNow account is required for invited guests.</Text>
@@ -84,7 +87,7 @@ export default function PrivateEventGuests(){
               <Text style={styles.pillText}>{value}</Text></Pressable>)}</View>
           <Text style={styles.label}>RSVP deadline (ISO date, e.g. 2027-01-05T14:00:00Z; blank = none)</Text>
           <TextInput value={rsvpDeadline} onChangeText={setRsvpDeadline} style={styles.input}
-            placeholder="YYYY-MM-DDTHH:mm:ssZ" placeholderTextColor="#a99dbb"/>
+            placeholder="YYYY-MM-DDTHH:mm:ssZ" placeholderTextColor={dark?"#a99dbb":"#64748b"}/>
           <View style={[styles.row,{justifyContent:'space-between'}]}>
             <Text style={styles.muted}>Permit verified account ticket transfers</Text>
             <Switch value={allowTransfers} onValueChange={setAllowTransfers} trackColor={{true:'#7c3aed'}}/>
@@ -140,18 +143,37 @@ export default function PrivateEventGuests(){
     </ScrollView>
   </SafeAreaView></View>;
 }
-const styles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:'#0d0b14'},content:{padding:18,paddingBottom:65,gap:15},
-  link:{color:'#c4b5fd',fontSize:16},eyebrow:{color:'#a78bfa',fontSize:11,fontWeight:'800',letterSpacing:1},
-  title:{color:'#fff',fontSize:26,fontWeight:'900'},sub:{color:'#c7bfd5',lineHeight:22},
-  card:{borderWidth:1,borderColor:'#3f3151',backgroundColor:'#1c1628',borderRadius:16,padding:16,gap:12},
-  cardTitle:{color:'#fff',fontWeight:'800',fontSize:19},
-  label:{color:'#f5f1ff',fontWeight:'700',fontSize:14},muted:{color:'#b8aeca',fontSize:12,lineHeight:20,flexShrink:1},
-  input:{backgroundColor:'#120e1c',color:'#fff',borderWidth:1,borderColor:'#554365',borderRadius:9,padding:12,fontSize:14},
+function createStyles(dark:boolean){
+  const palette={
+    bg:dark?'#0d0b14':'#f5f7fb',
+    card:dark?'#1c1628':'#ffffff',
+    input:dark?'#120e1c':'#f8fafc',
+    text:dark?'#f5f1ff':'#172033',
+    muted:dark?'#b8aeca':'#475569',
+    border:dark?'#3f3151':'#e2e8f0',
+    borderStrong:dark?'#554365':'#cbd5e1',
+    purple:dark?'#c4b5fd':'#6d28d9',
+    purpleSecondary:dark?'#a78bfa':'#6d28d9',
+    chipSelected:dark?'#5c338f':'#ede9fe',
+    chipText:dark?'#f2eaff':'#4c1d95',
+    buttonAlt:dark?'#5b426f':'#ede9fe',
+    buttonAltText:dark?'#ffffff':'#4c1d95',
+    error:dark?'#fda4af':'#b91c1c',
+    success:dark?'#86efac':'#166534'
+  };
+  return StyleSheet.create({
+  screen:{flex:1,backgroundColor:palette.bg},content:{padding:18,paddingBottom:65,gap:15},
+  link:{color:palette.purple,fontSize:16},eyebrow:{color:palette.purpleSecondary,fontSize:11,fontWeight:'800',letterSpacing:1},
+  title:{color:palette.text,fontSize:26,fontWeight:'900'},sub:{color:palette.muted,lineHeight:22},
+  card:{borderWidth:1,borderColor:palette.border,backgroundColor:palette.card,borderRadius:16,padding:16,gap:12},
+  cardTitle:{color:palette.text,fontWeight:'800',fontSize:19},
+  label:{color:palette.text,fontWeight:'700',fontSize:14},muted:{color:palette.muted,fontSize:12,lineHeight:20,flexShrink:1},
+  input:{backgroundColor:palette.input,color:palette.text,borderWidth:1,borderColor:palette.borderStrong,borderRadius:9,padding:12,fontSize:14},
   row:{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'},
-  pill:{borderWidth:1,borderColor:'#66527a',borderRadius:18,paddingVertical:9,paddingHorizontal:12},
-  selected:{backgroundColor:'#5c338f',borderColor:'#9b68e9'},pillText:{color:'#f2eaff',fontWeight:'700',fontSize:12},
+  pill:{borderWidth:1,borderColor:palette.borderStrong,borderRadius:18,paddingVertical:9,paddingHorizontal:12},
+  selected:{backgroundColor:palette.chipSelected,borderColor:palette.purple},pillText:{color:palette.chipText,fontWeight:'700',fontSize:12},
   button:{backgroundColor:'#7c3aed',paddingVertical:12,paddingHorizontal:16,borderRadius:10,alignSelf:'flex-start'},
-  buttonAlt:{backgroundColor:'#5b426f'},disabled:{opacity:0.5},buttonText:{color:'#fff',fontWeight:'800'},
-  error:{color:'#fda4af'},success:{color:'#86efac'},guest:{paddingVertical:12,borderTopWidth:1,borderTopColor:'#3f3151',gap:6},
+  buttonAlt:{backgroundColor:palette.buttonAlt},buttonAltText:{color:palette.buttonAltText},disabled:{opacity:0.5},buttonText:{color:"#ffffff",fontWeight:'800'},
+  error:{color:palette.error},success:{color:palette.success},guest:{paddingVertical:12,borderTopWidth:1,borderTopColor:palette.border,gap:6},
 });
+}
