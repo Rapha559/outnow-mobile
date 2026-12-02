@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
@@ -27,6 +27,7 @@ function shortDate(value:string){const date=new Date(value);return Number.isNaN(
 
 export default function HomeScreen(){
   const {money,currency,setCurrency,country,setCountry,ready}=useDisplayCurrency();
+  const dark=useColorScheme()==='dark';
   const {sessionToken,isAuthenticated}=useAuth();
   const [events,setEvents]=useState<EventItem[]>([]);
   const [recommendations,setRecommendations]=useState<PersonalEvent[]>([]);
@@ -55,25 +56,25 @@ export default function HomeScreen(){
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={styles.safeArea}><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} tintColor="#7c3aed" colors={['#7c3aed']} />}>
     <View style={styles.header}><View><Text style={styles.brand}>OUTNOW</Text><Text style={styles.brandSub}>TICKETS</Text></View><Pressable style={styles.avatar} onPress={()=>router.push('/profile')}><Text style={styles.avatarText}>O</Text></Pressable></View>
     <View style={styles.hero}><Text style={styles.eyebrow}>DISCOVER WHAT'S HAPPENING</Text><View style={{gap:8,marginBottom:10}}>
-    <Text style={{fontWeight:'700',color:'#4b5563',marginBottom:5}}>Your country · {ready ? (COUNTRY_OPTIONS.find(option=>option.code===country)?.name||'Choose your region') : 'Detecting region…'}</Text>
+    <Text style={{fontWeight:'700',color:dark?'#e9ddf7':'#4b5563',marginBottom:5}}>Your country · {ready ? (COUNTRY_OPTIONS.find(option=>option.code===country)?.name||'Choose your region') : 'Detecting region…'}</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingBottom:10}}>
       {COUNTRY_OPTIONS.map(option=><Pressable key={option.code} onPress={()=>setCountry(option.code)}
         accessibilityRole="button" accessibilityLabel={`Set country to ${option.name}, currency ${option.currency}`}
         style={{borderRadius:10,paddingHorizontal:10,paddingVertical:8,borderWidth:1,
-          borderColor:country===option.code?'#7c3aed':'#d1d5db',
-          backgroundColor:country===option.code?'#ede9fe':'#ffffff'}}>
-        <Text style={{color:'#4c1d95',fontWeight:'700'}}>{option.flag} {option.name}</Text>
+          borderColor:country===option.code?'#a78bfa':dark?'#554365':'#d1d5db',
+          backgroundColor:country===option.code?dark?'#352447':'#ede9fe':dark?'#20192b':'#ffffff'}}>
+        <Text style={{color:dark?'#e5d5ff':'#4c1d95',fontWeight:'700'}}>{option.flag} {option.name}</Text>
       </Pressable>)}
     </ScrollView>
     <Text style={{fontWeight:'700',color:'#4b5563',marginBottom:5}}>Display currency · {currency}</Text>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:7}}>
     {(['GBP','USD','CAD','EUR','NGN'] as const).map(value=><Pressable key={value} onPress={()=>setCurrency(value)} accessibilityRole="button"
-      style={{borderRadius:10,paddingHorizontal:12,paddingVertical:7,backgroundColor:currency===value?'#ede9fe':'#f3f4f6'}}>
-      <Text style={{fontWeight:'800',color:'#6d28d9'}}>{value}</Text>
+      style={{borderRadius:10,paddingHorizontal:12,paddingVertical:7,backgroundColor:currency===value?dark?'#352447':'#ede9fe':dark?'#20192b':'#f3f4f6'}}>
+      <Text style={{fontWeight:'800',color:dark?'#e5d5ff':'#6d28d9'}}>{value}</Text>
     </Pressable>)}
     </View>
   </View>
-  <Text style={{color:'#6b7280',fontSize:12,marginBottom:9}}>Country and currency preferences are saved on this device. Estimates are for display only; checkout always confirms the event's selling currency.</Text>
+  <Text style={{color:dark?'#b8aeca':'#6b7280',fontSize:12,marginBottom:9}}>Country and currency preferences are saved on this device. Estimates are for display only; checkout always confirms the event's selling currency.</Text>
   <Text style={styles.heroTitle}>Your Next Great Experience Starts Here</Text><Text style={styles.heroCopy}>Discover and book tickets for the best events, concerts, festivals, sports and more — all in one place.</Text>{userLocation&&<View style={styles.locationBadge}><Text style={styles.locationBadgeIcon}>⌖</Text><Text style={styles.locationBadgeText}>{userLocation.label}</Text></View>}</View>
     <Pressable style={styles.searchWrap} onPress={()=>router.push('/explore')}><Text style={styles.searchIcon}>⌕</Text><TextInput value={query} onChangeText={setQuery} placeholder="Search events, venues or cities" placeholderTextColor="#9ca3af" style={styles.searchInput} autoCapitalize="none" returnKeyType="search"/></Pressable>
 
