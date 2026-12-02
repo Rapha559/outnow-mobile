@@ -8,12 +8,19 @@ const whiteTheme = {
   textSecondary: '#6b7280',
 } as const;
 
-// OutNow mobile is intentionally light-only. Keep both keys mapped to the
-// same palette so any older shared component that asks for `dark` still
-// renders the white theme instead of reintroducing dark UI.
+// Match the system-driven appearance in the Expo root layout. Components
+// using useTheme now get a true dark palette rather than light-only colors.
+const darkTheme = {
+  text: '#f9fafb',
+  background: '#0b0b10',
+  backgroundElement: '#17171f',
+  backgroundSelected: '#2a1f3d',
+  textSecondary: '#aeb4c2',
+} as const;
+
 export const Colors = {
   light: whiteTheme,
-  dark: whiteTheme,
+  dark: darkTheme,
 } as const;
 
 export type ThemeColor = keyof typeof whiteTheme;
