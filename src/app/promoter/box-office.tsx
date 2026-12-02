@@ -450,7 +450,7 @@ export default function BoxOfficeScreen() {
   if (!id || !sessionToken || !user) return <View style={styles.center}><Text>Choose an event after signing in.</Text></View>;
 
   return (
-    <MerchantAccessGate userId={user.id}>{security => <StripeTerminalProvider tokenProvider={async () => {
+    <MerchantAccessGate userId={user.id}>{security => <StripeTerminalProvider localeConfig={{ type: 'cardLanguagePreferenceIfAvailable' }} tokenProvider={async () => {
       const response = await fetch('https://www.outnowtickets.com/api/box-office/terminal/connection-token', {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${sessionToken}` },
