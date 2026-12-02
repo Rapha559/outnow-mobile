@@ -144,6 +144,7 @@ export default function PromoterPayoutsScreen(){
   },[data,stripe?.payoutsEnabled]);
 
   const isInternational=data?.currency!=='GBP';
+  const canApplyForGbpEarlyPayout=data?.country==='GB' && data.currency==='GBP';
   const localNative=data?.nativeCurrencyBalances.find(item=>item.currency===data.currency);
   const instantDestination=instant?.destination
     ? `${instant.destination.bankName||(instant.destination.type==='card'?'Card':'Bank account')} ending ${instant.destination.last4||'••••'}`
@@ -168,7 +169,7 @@ export default function PromoterPayoutsScreen(){
           <Text key={item.id} style={styles.copy}>{nativeMoney(Number(item.amountMinor)/100,item.currency)} · {item.status.replace(/_/g,' ')}</Text>)}
         <Text style={styles.instantNotice}>Country-specific Stripe settlement, payout eligibility and seller tax must be verified separately. No live transfers are enabled here.</Text>
       </View>}
-      {!isInternational&&<View style={styles.earlyPayoutCard}>
+      {canApplyForGbpEarlyPayout&&<View style={styles.earlyPayoutCard}>
         <Text style={styles.earlyPayoutEyebrow}>EARLY PAYOUT ELIGIBILITY</Text>
         <Text style={styles.earlyPayoutTitle}>Need help funding your next event?</Text>
         <Text style={styles.earlyPayoutCopy}>Apply for a seven-step eligibility review. OutNow checks your identity, venue, contracts, business details and financial risk before considering any advance.</Text>
