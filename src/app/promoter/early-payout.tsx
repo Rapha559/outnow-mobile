@@ -32,11 +32,23 @@ const EVIDENCE_TYPES = [
   { category: 'BUSINESS_DETAILS', label: 'Business verification document' },
 ] as const;
 type EvidenceCategory = typeof EVIDENCE_TYPES[number]['category'];
+type RecoveryEntry = { id: string; kind: string; amount: number; reference: string; createdAt: string };
+type FundingAgreement = {
+  signed: boolean; version: string; text: string; amount: number;
+  signedAt: string | null; signerName: string | null; administrativelyClearedAt: string | null;
+};
 type Application = {
   documents: DocumentMeta[];
   id: string; eventId: string; eventTitle: string; amount: number; purpose: string;
+  approvedAmount?: number | null; fundedAmount?: number; totalRecovered?: number; outstandingAmount?: number;
   status: string; createdAt: string; reviewNotes: string | null;
   checks: Check[]; checksComplete: boolean;
+  transferStatus?: string; isFrozen?: boolean;
+  fundingReadiness?: { status: string; amount: number } | null;
+  fundingBatch?: { status: string; amount: number; sourceCount: number; reconciledSources: number;
+    pendingAllocation: number; hasRecordedStripeTransfer: boolean } | null;
+  fundingAgreement?: FundingAgreement | null;
+  recoveryEntries?: RecoveryEntry[];
 };
 type EarlyPayoutResponse = {
   success: true;
@@ -67,6 +79,8 @@ export default function PromoterEarlyPayoutScreen() {
   const [accepted, setAccepted] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
+  const [agreementAccepted, setAgreementAccepted] = useState<Record<string, boolean>>({});
+  const [signerNames, setSignerNames] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -157,6 +171,35 @@ export default function PromoterEarlyPayoutScreen() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to replace document.');
     } finally { setUploadingKey(null); }
+  }
+
+  async function signFundingAgreement(app: Application) {
+    if (!sessionToken || !app.fundingAgreement || app.fundingAgreement.signed ||
+        !agreementAccepted[app.id] || (signerNames[app.id] || '').trim().length < 3 || saving) return;
+    Alert.alert('Sign funding agreement?', 'This records your electronic agreement only. No money is transferred or authorised.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign agreement', onPress: () => void performSignFundingAgreement(app) },
+    ]);
+  }
+
+  async function performSignFundingAgreement(app: Application) {
+    if (!sessionToken || !app.fundingAgreement || !agreementAccepted[app.id] || saving) return;
+    try {
+      setSaving(true); setError(''); setMessage('');
+      const result = await apiRequest<{ success: true; message: string }>(
+        '/api/mobile/promoter/early-payout/funding-agreement',
+        { method: 'POST', body: JSON.stringify({
+          applicationId: app.id, signerName: (signerNames[app.id] || '').trim(),
+          accepted: true, version: app.fundingAgreement.version,
+          declaration: 'I am authorised to act for the promoter, I have read the entire funding agreement, and I agree electronically to its stated conditions for this application.',
+        }) }, sessionToken,
+      );
+      setAgreementAccepted(old => ({ ...old, [app.id]: false }));
+      setMessage(result.message || 'Agreement signed. Funding is still subject to admin verification.');
+      await load(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to sign agreement.');
+    } finally { setSaving(false); }
   }
 
   async function submit() {
@@ -374,6 +417,55 @@ export default function PromoterEarlyPayoutScreen() {
                             </Pressable>}
                         </View>;
                       })}
+                      <View style={{ backgroundColor: '#f5f3ff', padding: 14, borderRadius: 12, marginTop: 12, gap: 7 }}>
+                        <Text style={styles.cardTitle}>Advance funding and recovery</Text>
+                        <Text style={styles.muted}>Requested: {formatMoney(app.amount)} · Approved: {app.approvedAmount == null ? 'Pending' : formatMoney(app.approvedAmount)}</Text>
+                        <Text style={styles.muted}>Funding recorded: {formatMoney(app.fundedAmount ?? 0)} · Recovery offsets: {formatMoney(app.totalRecovered ?? 0)}</Text>
+                        <Text style={styles.muted}>Outstanding after offsets: {formatMoney(app.outstandingAmount ?? 0)}</Text>
+                        <Text style={styles.muted}>Funding status: {app.transferStatus?.replace(/_/g, ' ') || 'NOT INITIATED'} · {app.isFrozen ? 'Frozen by admin' : 'Not frozen'}</Text>
+                        {!!app.fundingReadiness && <Text style={styles.muted}>Funding readiness: {app.fundingReadiness.status.replace(/_/g, ' ')}</Text>}
+                        {!!app.fundingBatch && <>
+                          <Text style={styles.muted}>Funding batch: {app.fundingBatch.status} · Test sources reconciled: {app.fundingBatch.reconciledSources}/{app.fundingBatch.sourceCount}</Text>
+                          <Text style={styles.muted}>Reserved test allocation not yet transferred: {formatMoney(app.fundingBatch.pendingAllocation)}</Text>
+                        </>}
+                        <Text style={styles.help}>Admin approval and reserved test funding are not actual money paid to you. Early-payout live disbursements remain disabled.</Text>
+                        {(app.recoveryEntries || []).map(entry => (
+                          <Text key={entry.id} style={styles.muted}>
+                            {formatDate(entry.createdAt)} · {entry.kind} · {formatMoney(entry.amount)} · {entry.reference}
+                          </Text>
+                        ))}
+                        {!app.recoveryEntries?.length && <Text style={styles.muted}>No recovery deductions or adjustments recorded.</Text>}
+                      </View>
+                      {!!app.fundingAgreement && <View style={{ borderWidth: 1, borderColor: '#c4b5fd', borderRadius: 12, padding: 14, marginTop: 12, gap: 9 }}>
+                        <Text style={styles.cardTitle}>Separate GBP funding agreement</Text>
+                        <Text style={styles.muted}>Agreement amount: {formatMoney(app.fundingAgreement.amount)}</Text>
+                        <Text style={styles.muted}>Agreement version: {app.fundingAgreement.version}</Text>
+                        <Text style={styles.help}>This is distinct from the application terms. Read the entire agreement before signing.</Text>
+                        <View style={{ maxHeight: 260, borderColor: '#ddd6fe', borderWidth: 1, borderRadius: 9, padding: 10 }}>
+                          <ScrollView nestedScrollEnabled>
+                            <Text selectable style={{ color: '#374151', fontSize: 12, lineHeight: 19 }}>{app.fundingAgreement.text}</Text>
+                          </ScrollView>
+                        </View>
+                        {app.fundingAgreement.signed ? <>
+                          <Text style={styles.uploaded}>Signed by {app.fundingAgreement.signerName} · {app.fundingAgreement.signedAt ? formatDate(app.fundingAgreement.signedAt) : 'Date recorded'}</Text>
+                          <Text style={styles.muted}>Administrative clearance: {app.fundingAgreement.administrativelyClearedAt ? 'Recorded' : 'Pending'}</Text>
+                        </> : <>
+                          <Text style={styles.label}>Full legal name of authorised signatory</Text>
+                          <TextInput style={styles.input} value={signerNames[app.id] || ''}
+                            onChangeText={value => setSignerNames(old => ({ ...old, [app.id]: value }))}
+                            autoCapitalize="words" placeholder="Legal name" placeholderTextColor="#9ca3af" maxLength={150}/>
+                          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!agreementAccepted[app.id] }}
+                            style={styles.agreement} onPress={() => setAgreementAccepted(old => ({ ...old, [app.id]: !old[app.id] }))}>
+                            <Text style={styles.checkbox}>{agreementAccepted[app.id] ? '☑' : '☐'}</Text>
+                            <Text style={styles.agreementText}>I am authorised to act for the promoter, I have read the entire funding agreement, and I agree electronically to its stated conditions for this application.</Text>
+                          </Pressable>
+                          <Pressable style={[styles.primary, (saving || !agreementAccepted[app.id] || (signerNames[app.id] || '').trim().length < 3) && styles.disabled]}
+                            disabled={saving || !agreementAccepted[app.id] || (signerNames[app.id] || '').trim().length < 3}
+                            onPress={() => void signFundingAgreement(app)}>
+                            <Text style={styles.primaryText}>Sign separate funding agreement — NO TRANSFER</Text>
+                          </Pressable>
+                        </>}
+                      </View>}
                       {!!app.reviewNotes && <Text style={styles.reviewNote}>Admin response: {app.reviewNotes}</Text>}
                     </>}
                   </View>;
