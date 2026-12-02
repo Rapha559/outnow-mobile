@@ -11,6 +11,18 @@ import { useAuth } from '@/context/auth-context';
 import { API_BASE, apiRequest } from '@/lib/api';
 
 type EarlyPayoutCapacity = { tier: string; tierPercent: number; maxPercent: number; eligibleNet: number; committed: number; standardRemaining: number; absoluteRemaining: number; blocked: boolean; message: string | null };
+const GBP_TERMS_VERSION = 'gbp-early-payout-application-v1-2026-12';
+const GBP_TERMS = [
+  ['1. Who may apply', 'UK-based OutNow promoters may apply for an approved upcoming GBP event. Applications do not guarantee eligibility or payment.'],
+  ['2. Amount and limits', 'Promoters choose their request, subject to eligible net event earnings, their standard tier (0%, 20%, 30%, 40% or 50%) or approved documented exception, and an absolute 50% event limit.'],
+  ['3. Genuine evidence', 'Provide accurate venue, performer and business evidence. False, misleading or altered documents can result in rejection. Fictional test documents are not genuine verification.'],
+  ['4. Verification', 'Identity, Stripe account readiness, outstanding disputes, refunds, cancellation and financial exposure are reviewed. OutNow may request additional information, approve less or reject.'],
+  ['5. No automatic funding', 'This is an application review, not a binding funding agreement. Separate signed terms and written disbursement authorisation are required. Transfers are currently disabled.'],
+  ['6. Recovery', 'If any early advance is separately agreed and paid, recovery, refunds and shortfalls will be governed by that later signed funding agreement, not this application.'],
+  ['7. Repeat requests', 'Cumulative advances and commitments count towards the event limit. Further requests cannot bypass the approved tier or exception or the absolute 50% cap.'],
+  ['8. Privacy and records', 'OutNow retains application evidence, acceptance timestamp and version for authorised review and audit under applicable privacy requirements.'],
+] as const;
+
 type EventOption = { id: string; title: string; venue: string; date: string; earlyPayout: EarlyPayoutCapacity };
 type Check = { key: string; label: string; done: boolean; status: string; note: string | null };
 type DocumentMeta = { id: string; category: string; filename: string; sizeBytes: number };
@@ -53,6 +65,8 @@ export default function PromoterEarlyPayoutScreen() {
   const [evidence, setEvidence] = useState<Partial<Record<EvidenceCategory, { uri: string; name: string; mimeType: string; size: number }>>>({});
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,7 +106,7 @@ export default function PromoterEarlyPayoutScreen() {
   const canSubmit = !!sessionToken && !!eventId && validAmount &&
     purpose.trim().length >= 15 && purpose.trim().length <= 1000 &&
     EVIDENCE_TYPES.every(kind => !!evidence[kind.category]) &&
-    accepted && !saving;
+    accepted && termsAccepted && !saving;
 
   async function chooseDocument(category: EvidenceCategory) {
     try {
@@ -169,7 +183,7 @@ export default function PromoterEarlyPayoutScreen() {
           method: 'POST',
           body: JSON.stringify({
             eventId, amount: Number(amount), purpose: purpose.trim(),
-            acceptAgreement: accepted,
+            acceptAgreement: accepted, acceptTerms: termsAccepted, termsVersion: GBP_TERMS_VERSION,
           }),
         },
         sessionToken,
@@ -195,6 +209,7 @@ export default function PromoterEarlyPayoutScreen() {
       setAmount('');
       setPurpose('');
       setAccepted(false);
+      setTermsAccepted(false);
       await load(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not submit application.');
@@ -291,6 +306,24 @@ export default function PromoterEarlyPayoutScreen() {
                   </Pressable>
                 </View>
               ))}
+              <View style={{ backgroundColor: '#211a32', borderRadius: 12, borderWidth: 1, borderColor: '#675283', padding: 12, marginTop: 14 }}>
+                <Text style={styles.cardTitle}>GBP Early Payout Terms &amp; Conditions</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: showTerms }} onPress={() => setShowTerms(!showTerms)}>
+                  <Text style={styles.link}>{showTerms ? 'Hide full terms ↑' : 'Read full terms ↓'}</Text>
+                </Pressable>
+                {showTerms && <View style={{ marginTop: 8, gap: 8 }}>
+                  {GBP_TERMS.map(([heading, body]) => <View key={heading}>
+                    <Text style={styles.checkName}>{heading}</Text>
+                    <Text style={styles.muted}>{body}</Text>
+                  </View>)}
+                  <Text style={styles.muted}>Version: {GBP_TERMS_VERSION}. Funding requires a separate signed agreement; this form authorises no transfer.</Text>
+                </View>}
+                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: termsAccepted }}
+                  style={styles.agreement} onPress={() => setTermsAccepted(!termsAccepted)}>
+                  <Text style={styles.checkbox}>{termsAccepted ? '☑' : '☐'}</Text>
+                  <Text style={styles.agreementText}>I have read and agree to the GBP Early Payout Terms & Conditions, including the absolute 50% cap, verification and separate funding authorisation. Required.</Text>
+                </Pressable>
+              </View>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: accepted }}
                 style={styles.agreement} onPress={() => setAccepted(!accepted)}>
                 <Text style={styles.checkbox}>{accepted ? '☑' : '☐'}</Text>
