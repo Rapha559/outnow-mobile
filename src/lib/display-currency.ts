@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 
 export type Currency='GBP'|'NGN'|'USD'|'EUR'|'CAD';
 type RateCurrency=Exclude<Currency,'GBP'>;
-type DisplayState={currency:Currency;rate:number|null;date:string|null;ready:boolean};
+type DisplayState={currency:Currency;country:string|null;rate:number|null;date:string|null;ready:boolean};
 const KEY='outnow_display_currency_v1';
+const COUNTRY_KEY='outnow_display_country_v1';
 const WEB='https://www.outnowtickets.com/api/currency/display';
 const CURRENCIES:readonly Currency[]=['GBP','NGN','USD','EUR','CAD'];
-const COUNTRIES:Record<string,Currency>={
+export const COUNTRIES:Record<string,Currency>={
   GB:'GBP',NG:'NGN',US:'USD',CA:'CAD',DE:'EUR',IE:'EUR',FR:'EUR',
 };
 const LOCALES:Record<Currency,string>={
@@ -42,29 +43,35 @@ export function formatActualCharge(amount:number, eventCurrency:string|undefined
 export function currencyFromCountry(country:unknown):Currency {
   return typeof country==='string'&&COUNTRIES[country.toUpperCase()]||'GBP';
 }
-let state:DisplayState={currency:currencyFromCountry(detectedDeviceCountry()),rate:null,date:null,ready:false};
+let state:DisplayState={currency:currencyFromCountry(detectedDeviceCountry()),country:detectedDeviceCountry(),rate:null,date:null,ready:false};
 let rates:Partial<Record<RateCurrency,number>>={};
 let geoCountry:string|null=null;
 let promoterCountry:string|null=null;
 let manuallySelected:Currency|null=null;
+let manuallySelectedCountry:string|null=null;
 let loading:Promise<void>|null=null;
 const listeners=new Set<(next:DisplayState)=>void>();
 function notify(){for(const callback of listeners)callback({...state});}
+function autoCountry():string|null{
+  return promoterCountry||geoCountry||detectedDeviceCountry();
+}
+function selectedCountry():string|null{return manuallySelectedCountry||autoCountry();}
 function autoCurrency():Currency{
-  return currencyFromCountry(promoterCountry||geoCountry||detectedDeviceCountry());
+  return currencyFromCountry(selectedCountry());
 }
 /** Promoters default to the country saved in their business profile, not GPS. */
 export function setPromoterDisplayCountry(country:string|null){
   promoterCountry=country;
-  if(manuallySelected===null){const selected=autoCurrency();state={...state,currency:selected,rate:selected==="GBP"?null:rates[selected]??null};notify();}
+  if(manuallySelected===null && manuallySelectedCountry===null){const selected=autoCurrency();state={...state,country:selectedCountry(),currency:selected,rate:selected==="GBP"?null:rates[selected]??null};notify();}
 }
 async function load(){
   if(loading)return loading;
   loading=(async()=>{
     try{
-      const saved=await SecureStore.getItemAsync(KEY);
+      const [saved, savedCountry]=await Promise.all([SecureStore.getItemAsync(KEY),SecureStore.getItemAsync(COUNTRY_KEY)]);
       manuallySelected=isCurrency(saved)?saved:null;
-      state={...state,currency:manuallySelected||autoCurrency()};
+      manuallySelectedCountry=typeof savedCountry==='string' && COUNTRIES[savedCountry] ? savedCountry : null;
+      state={...state,country:selectedCountry(),currency:manuallySelectedCountry?currencyFromCountry(manuallySelectedCountry):manuallySelected||autoCurrency()};
       notify();
     }catch{}
     try{
@@ -79,10 +86,10 @@ async function load(){
         if(Number.isFinite(n)&&n>0)found[code]=n;
       }
       rates=found;
-      state={...state,currency:manuallySelected||autoCurrency(),rate:null,
+      state={...state,country:selectedCountry(),currency:manuallySelectedCountry?currencyFromCountry(manuallySelectedCountry):manuallySelected||autoCurrency(),rate:null,
         date:typeof result.rateDate==='string'?result.rateDate:null,ready:true};
     }catch{
-      state={...state,currency:manuallySelected||autoCurrency(),ready:true};
+      state={...state,country:selectedCountry(),currency:manuallySelectedCountry?currencyFromCountry(manuallySelectedCountry):manuallySelected||autoCurrency(),ready:true};
     }
     const selected=state.currency;
     state={...state,rate:selected==='GBP'?null:rates[selected]??null};
@@ -96,9 +103,20 @@ export function useDisplayCurrency(){
   function setCurrency(currency:Currency){
     if(!isCurrency(currency))return;
     manuallySelected=currency;
+    manuallySelectedCountry=null;
     state={...state,currency,rate:currency==='GBP'?null:rates[currency]??null};
     notify();
-    void SecureStore.setItemAsync(KEY,currency).catch(()=>{});
+    void Promise.all([SecureStore.setItemAsync(KEY,currency),SecureStore.deleteItemAsync(COUNTRY_KEY)]).catch(()=>{});
+  }
+  function setCountry(country:string){
+    const normalized=country.trim().toUpperCase();
+    if(!COUNTRIES[normalized])return;
+    const currency=currencyFromCountry(normalized);
+    manuallySelectedCountry=normalized;
+    manuallySelected=null;
+    state={...state,country:normalized,currency,rate:currency==='GBP'?null:rates[currency]??null};
+    notify();
+    void Promise.all([SecureStore.setItemAsync(COUNTRY_KEY,normalized),SecureStore.deleteItemAsync(KEY)]).catch(()=>{});
   }
   function money(gbp:number){
     if(current.currency!=='GBP'&&current.rate!==null)
@@ -108,6 +126,6 @@ export function useDisplayCurrency(){
     // Never falsely label GBP amounts USD/EUR/CAD when no FX quote exists.
     return new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(gbp);
   }
-  return {...current,setCurrency,money,
+  return {...current,setCurrency,setCountry,money,
     approximate:current.currency!=='GBP'&&current.rate!==null};
 }
