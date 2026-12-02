@@ -10,7 +10,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth-context';
 import { API_BASE, apiRequest } from '@/lib/api';
 
-type EventOption = { id: string; title: string; venue: string; date: string };
+type EarlyPayoutCapacity = { tier: string; tierPercent: number; maxPercent: number; eligibleNet: number; committed: number; standardRemaining: number; absoluteRemaining: number; blocked: boolean; message: string | null };
+type EventOption = { id: string; title: string; venue: string; date: string; earlyPayout: EarlyPayoutCapacity };
 type Check = { key: string; label: string; done: boolean; status: string; note: string | null };
 type DocumentMeta = { id: string; category: string; filename: string; sizeBytes: number };
 const EVIDENCE_TYPES = [
@@ -85,7 +86,9 @@ export default function PromoterEarlyPayoutScreen() {
 
   const selectedEvent = events.find(event => event.id === eventId);
   const validAmount = /^\d+(?:\.\d{1,2})?$/.test(amount.trim()) &&
-    Number(amount) > 0 && Number(amount) <= 100000;
+    Number(amount) > 0 && Number(amount) <= 100000 &&
+    !!selectedEvent?.earlyPayout && !selectedEvent.earlyPayout.blocked &&
+    Number(amount) <= selectedEvent.earlyPayout.absoluteRemaining;
   const canSubmit = !!sessionToken && !!eventId && validAmount &&
     purpose.trim().length >= 15 && purpose.trim().length <= 1000 &&
     EVIDENCE_TYPES.every(kind => !!evidence[kind.category]) &&
@@ -248,19 +251,30 @@ export default function PromoterEarlyPayoutScreen() {
               {eventChooserOpen && <View style={styles.eventList}>
                 {events.length === 0 && <Text style={styles.muted}>No eligible upcoming events are available.</Text>}
                 {events.map(event => (
-                  <Pressable key={event.id} style={styles.eventItem} onPress={() => {
+                  <Pressable key={event.id} disabled={event.earlyPayout.blocked} style={[styles.eventItem, event.earlyPayout.blocked && styles.disabled]} onPress={() => {
                     setEventId(event.id);
                     setEventChooserOpen(false);
                   }}>
                     <Text style={styles.eventName}>{event.title}</Text>
-                    <Text style={styles.muted}>{formatDate(event.date)} · {event.venue}</Text>
+                    <Text style={styles.muted}>{formatDate(event.date)} · {event.venue} · {event.earlyPayout.blocked ? 'No allowance available' : `Up to ${formatMoney(event.earlyPayout.absoluteRemaining)}`}</Text>
                   </Pressable>
                 ))}
               </View>}
 
+              {!!selectedEvent?.earlyPayout && <View style={{ paddingVertical: 8, gap: 5 }}>
+                <Text style={styles.muted}>Tier: {selectedEvent.earlyPayout.tier} ({selectedEvent.earlyPayout.tierPercent}% standard allowance)</Text>
+                <Text style={styles.muted}>Eligible unsettled GBP earnings: {formatMoney(selectedEvent.earlyPayout.eligibleNet)}</Text>
+                <Text style={styles.muted}>Already requested or allocated: {formatMoney(selectedEvent.earlyPayout.committed)}</Text>
+                <Text style={styles.muted}>Standard remaining: {formatMoney(selectedEvent.earlyPayout.standardRemaining)}</Text>
+                <Text style={styles.muted}>Absolute remaining (50% cap): {formatMoney(selectedEvent.earlyPayout.absoluteRemaining)}</Text>
+                {Number(amount) > selectedEvent.earlyPayout.standardRemaining && Number(amount) <= selectedEvent.earlyPayout.absoluteRemaining &&
+                  <Text style={styles.help}>Above your normal tier. OutNow can consider a documented admin exception after all seven checks.</Text>}
+                {selectedEvent.earlyPayout.message && <Text style={styles.help}>{selectedEvent.earlyPayout.message}</Text>}
+              </View>}
               <Text style={styles.label}>Amount requested (£)</Text>
               <TextInput style={styles.input} keyboardType="decimal-pad" placeholder="e.g. 1500.00"
                 placeholderTextColor="#9ca3af" value={amount} onChangeText={setAmount} maxLength={12} />
+              {!!selectedEvent?.earlyPayout && Number(amount) > selectedEvent.earlyPayout.absoluteRemaining && <Text style={styles.errorText}>Exceeds the remaining 50% cap for this event.</Text>}
 
               <Text style={styles.label}>Purpose of the request</Text>
               <TextInput style={[styles.input, styles.multiline]} multiline textAlignVertical="top"
