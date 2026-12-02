@@ -8,7 +8,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
-import { API_BASE, apiRequest } from '@/lib/api';
+import { API_BASE, apiRequest, ApiRequestError } from '@/lib/api';
 
 type EarlyPayoutCapacity = { tier: string; tierPercent: number; maxPercent: number; eligibleNet: number; committed: number; standardRemaining: number; absoluteRemaining: number; blocked: boolean; message: string | null };
 const GBP_TERMS_VERSION = 'gbp-early-payout-application-v1-2026-12';
@@ -88,6 +88,7 @@ export default function PromoterEarlyPayoutScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [gbpOnlyBlocked, setGbpOnlyBlocked] = useState(false);
   const [message, setMessage] = useState('');
 
   const load = useCallback(async (refresh = false) => {
@@ -104,7 +105,13 @@ export default function PromoterEarlyPayoutScreen() {
       );
       setEvents(result.events || []);
       setApplications(result.applications || []);
+      setGbpOnlyBlocked(false);
     } catch (reason) {
+      if (reason instanceof ApiRequestError && reason.status === 403 && (reason.data as { code?: string } | null)?.code === 'GBP_ONLY') {
+        setGbpOnlyBlocked(true);
+        setEvents([]);
+        setApplications([]);
+      }
       setError(reason instanceof Error ? reason.message : 'Unable to load applications.');
     } finally {
       setLoading(false);
@@ -269,6 +276,20 @@ export default function PromoterEarlyPayoutScreen() {
         <View style={styles.center}>
           <Text style={styles.heading}>Promoter access required</Text>
           <Pressable onPress={() => router.back()}><Text style={styles.link}>Go back</Text></Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (gbpOnlyBlocked) {
+    return (
+      <SafeAreaView edges={['top']} style={styles.screen}>
+        <View style={styles.center}>
+          <Text style={styles.heading}>Early payout is GBP only</Text>
+          <Text style={styles.muted}>This feature is available only to UK promoters with GBP events. Your normal event earnings and regular payouts are unchanged.</Text>
+          <Pressable onPress={() => router.replace('/promoter/payouts' as never)} accessibilityRole="button">
+            <Text style={styles.link}>Back to payouts</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
