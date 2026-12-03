@@ -7,17 +7,17 @@ import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import {nativeMoney} from '@/lib/international-market';
 
-type OrderItem={id:string;name:string;quantity:number;unitPrice:number;totalPrice:number};
-type Refund={id:string;amount:number;reason:string|null;status:string;lifecycle:{key:string;label:string};failureReason:string|null;transactionId:string|null;createdAt:string;updatedAt:string;processedAt:string|null};
+type OrderItem={id:string;name:string;quantity:number;unitPrice:number;totalPrice:number|null};
+type Refund={id:string;amount:number|null;reason:string|null;status:string;lifecycle:{key:string;label:string};failureReason:string|null;transactionId:string|null;createdAt:string;updatedAt:string;processedAt:string|null};
 type Order={
   id:string;orderNumber:string;currency:string;eventCurrency:string;customerName:string;customerEmail:string;customerPhone:string|null;
   eventId:string;eventTitle:string;quantity:number;ticketItems:OrderItem[];subtotal:number;bookingFee:number;
   commission:number;discount:number;total:number;status:string;paymentStatus:string|null;paymentMethod:string|null;refunds:Refund[];createdAt:string;
 };
-type Response={success:true;orders:Order[]};
+type Response={success:true;currency:string;orders:Order[]};
 type Filter='ALL'|'PAID'|'PENDING'|'PARTIALLY_REFUNDED'|'REFUNDED'|'CANCELLED';
 
-function money(value:number){return `£${value.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})}`;}
+
 function dateLabel(value:string){const d=new Date(value);return Number.isNaN(d.getTime())?value:new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(d);}
 function refundTone(key:string){if(key==='REFUNDED')return styles.refundDone;if(key==='DECLINED'||key==='FAILED'||key==='CANCELLED')return styles.refundBad;if(key==='PROCESSING')return styles.refundProcessing;return styles.refundPending;}
 
@@ -25,19 +25,19 @@ export default function PromoterOrdersScreen(){
   const params=useLocalSearchParams<{eventId?:string}>();
   const eventId=Array.isArray(params.eventId)?params.eventId[0]:params.eventId;
   const {user,sessionToken}=useAuth();
-  const [orders,setOrders]=useState<Order[]>([]);const [loading,setLoading]=useState(true);const [refreshing,setRefreshing]=useState(false);const [error,setError]=useState('');
+  const [orders,setOrders]=useState<Order[]>([]);const [accountCurrency,setAccountCurrency]=useState("GBP");const [loading,setLoading]=useState(true);const [refreshing,setRefreshing]=useState(false);const [error,setError]=useState('');
   const [query,setQuery]=useState('');const [filter,setFilter]=useState<Filter>('ALL');
 
   const load=useCallback(async(refresh=false)=>{
     if(!sessionToken||user?.role!=='PROMOTER')return;
-    try{refresh?setRefreshing(true):setLoading(true);setError('');const suffix=eventId?`?eventId=${encodeURIComponent(eventId)}`:'';const data=await apiRequest<Response>(`/api/mobile/promoter/orders${suffix}`,{},sessionToken);setOrders(data.orders||[]);}catch(err){setError(err instanceof Error?err.message:'Unable to load orders.');}finally{setLoading(false);setRefreshing(false);}
+    try{refresh?setRefreshing(true):setLoading(true);setError('');const suffix=eventId?`?eventId=${encodeURIComponent(eventId)}`:'';const data=await apiRequest<Response>(`/api/mobile/promoter/orders${suffix}`,{},sessionToken);setOrders(data.orders||[]);setAccountCurrency(data.currency||"GBP");}catch(err){setError(err instanceof Error?err.message:'Unable to load orders.');}finally{setLoading(false);setRefreshing(false);}
   },[eventId,sessionToken,user?.role]);
   useEffect(()=>{void load();},[load]);
 
   const paidOrders=useMemo(()=>orders.filter(o=>['PAID','PARTIALLY_REFUNDED','REFUNDED'].includes(o.status)),[orders]);
   const paidTotals=useMemo(()=>{
     const totals:Record<string,number>={};
-    for(const order of paidOrders)totals[order.currency||'GBP']=(totals[order.currency||'GBP']||0)+order.total;
+    for(const order of paidOrders)totals[order.currency]=(totals[order.currency]||0)+order.total;
     return Object.entries(totals).sort(([a],[b])=>a.localeCompare(b));
   },[paidOrders]);
   const pendingRefunds=useMemo(()=>orders.reduce((sum,o)=>sum+o.refunds.filter(r=>r.status==='PENDING').length,0),[orders]);
@@ -55,11 +55,8 @@ export default function PromoterOrdersScreen(){
     <View style={styles.top}><Pressable style={styles.circle} onPress={()=>router.back()}><Text style={styles.back}>‹</Text></Pressable><Text style={styles.topTitle}>Orders</Text><Pressable style={styles.circle} onPress={()=>void load(true)}><Text style={styles.refresh}>↻</Text></Pressable></View>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} colors={['#7c3aed']} tintColor="#7c3aed"/>}>
       <Text style={styles.eyebrow}>PROMOTER PORTAL</Text><Text style={styles.title}>{eventId?'Event orders':'All orders'}</Text><Text style={styles.copy}>Track purchases and see refund requests from review through completion.</Text>
-      {paidTotals.length>1&&<View style={{paddingVertical:12}}>
-        {paidTotals.map(([code,total])=><Text key={code} style={styles.amount}>{code} · {nativeMoney(total,code)}</Text>)}
-        <Text style={styles.customer}>Original currencies are reported separately; no exchange conversion is applied.</Text>
-      </View>}
-      <View style={styles.summary}><Summary label="Orders" value={String(orders.length)}/><Summary label="Paid revenue" value={paidTotals.length===1?nativeMoney(paidTotals[0][1],paidTotals[0][0]):paidTotals.length===0?money(0):"Multiple currencies"}/><Summary label="Refunds waiting" value={String(pendingRefunds)}/></View>
+      <Text style={styles.copy}>Showing only charges in {accountCurrency}. Historical charges in other currencies retain their original accounting records.</Text>
+      <View style={styles.summary}><Summary label="Orders" value={String(orders.length)}/><Summary label="Paid revenue" value={paidTotals.length===1?nativeMoney(paidTotals[0][1],paidTotals[0][0]):paidTotals.length===0?nativeMoney(0,accountCurrency):"Historical currencies excluded"}/><Summary label="Refunds waiting" value={String(pendingRefunds)}/></View>
 
       <View style={styles.searchWrap}><Text style={styles.searchIcon}>⌕</Text><TextInput value={query} onChangeText={setQuery} placeholder="Search orders" placeholderTextColor="#9ca3af" style={styles.searchInput} autoCapitalize="none" autoCorrect={false}/>{query.length>0&&<Pressable onPress={()=>setQuery('')}><Text style={styles.clear}>×</Text></Pressable>}</View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{(['ALL','PAID','PENDING','PARTIALLY_REFUNDED','REFUNDED','CANCELLED'] as Filter[]).map(item=><Pressable key={item} onPress={()=>setFilter(item)} style={[styles.filter,filter===item&&styles.filterActive]}><Text style={[styles.filterText,filter===item&&styles.filterTextActive]}>{item==='ALL'?'All':item.replace(/_/g,' ')}</Text></Pressable>)}</ScrollView>
@@ -67,10 +64,10 @@ export default function PromoterOrdersScreen(){
       {loading?<View style={styles.state}><ActivityIndicator size="large" color="#7c3aed"/></View>:error?<View style={styles.state}><Text style={styles.error}>{error}</Text><Pressable style={styles.retry} onPress={()=>void load()}><Text style={styles.retryText}>Try again</Text></Pressable></View>:orders.length===0?<View style={styles.state}><Text style={styles.emptyIcon}>🧾</Text><Text style={styles.emptyTitle}>No orders yet</Text><Text style={styles.emptyCopy}>Customer purchases will appear here after checkout.</Text></View>:visibleOrders.length===0?<View style={styles.state}><Text style={styles.emptyTitle}>No matching orders</Text><Text style={styles.emptyCopy}>Try another search term or status filter.</Text></View>:<View style={styles.list}>{visibleOrders.map(order=><View key={order.id} style={styles.card}>
         <View style={styles.row}><View style={{flex:1}}><Text style={styles.orderNo}>{order.orderNumber}</Text><Text style={styles.customer}>{order.customerName}</Text></View><Text style={styles.amount}>{nativeMoney(order.total,order.currency)}</Text></View>
         <Text style={styles.meta}>{order.eventTitle}</Text><Text style={styles.meta}>{order.customerEmail}{order.customerPhone?` · ${order.customerPhone}`:''}</Text><Text style={styles.meta}>{dateLabel(order.createdAt)}</Text>
-        <View style={styles.items}>{order.ticketItems.map(item=><View key={item.id} style={styles.itemRow}><Text style={styles.item}>{item.quantity}× {item.name}</Text><Text style={styles.item}>{nativeMoney(item.totalPrice,order.currency)}</Text></View>)}</View>
+        <View style={styles.items}>{order.ticketItems.map(item=><View key={item.id} style={styles.itemRow}><Text style={styles.item}>{item.quantity}× {item.name}</Text><Text style={styles.item}>{item.totalPrice==null?"Original amount unavailable":nativeMoney(item.totalPrice,order.currency)}</Text></View>)}</View>
         <View style={styles.footer}><View style={[styles.pill,order.status==='PAID'&&styles.paid,order.status==='REFUNDED'&&styles.refunded]}><Text style={[styles.pillText,order.status==='PAID'&&styles.paidText,order.status==='REFUNDED'&&styles.refundedText]}>{order.status.replace(/_/g,' ')}</Text></View><Text style={styles.qty}>{order.quantity} ticket{order.quantity===1?'':'s'}</Text></View>
 
-        {order.refunds.length>0&&<View style={styles.refundSection}><Text style={styles.refundHeading}>Refund activity</Text>{order.refunds.map(refund=><View key={refund.id} style={styles.refundCard}><View style={styles.refundRow}><View style={[styles.refundDot,refundTone(refund.lifecycle.key)]}/><View style={{flex:1}}><Text style={styles.refundTitle}>{refund.lifecycle.label} · {nativeMoney(refund.amount,order.currency)}</Text><Text style={styles.refundMeta}>{dateLabel(refund.createdAt)}</Text></View></View>{!!refund.reason&&<Text style={styles.refundReason}>Customer reason: {refund.reason}</Text>}{!!refund.failureReason&&<Text style={styles.refundFailure}>{refund.failureReason}</Text>}</View>)}</View>}
+        {order.refunds.length>0&&<View style={styles.refundSection}><Text style={styles.refundHeading}>Refund activity</Text>{order.refunds.map(refund=><View key={refund.id} style={styles.refundCard}><View style={styles.refundRow}><View style={[styles.refundDot,refundTone(refund.lifecycle.key)]}/><View style={{flex:1}}><Text style={styles.refundTitle}>{refund.lifecycle.label} · {refund.amount==null?"Original refund amount unavailable":nativeMoney(refund.amount,order.currency)}</Text><Text style={styles.refundMeta}>{dateLabel(refund.createdAt)}</Text></View></View>{!!refund.reason&&<Text style={styles.refundReason}>Customer reason: {refund.reason}</Text>}{!!refund.failureReason&&<Text style={styles.refundFailure}>{refund.failureReason}</Text>}</View>)}</View>}
       </View>)}</View>}
       <View style={{height:40}}/>
     </ScrollView>
