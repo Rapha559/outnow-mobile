@@ -343,6 +343,13 @@ export default function PromoterEarlyPayoutScreen() {
                 ))}
               </View>}
 
+              <View style={{ paddingVertical: 10 }}>
+                <Text style={styles.help}>
+                  One approved early-payout allocation per event. Later ticket sales do not reopen
+                  applications or automatically increase the advance. Any remaining earnings are
+                  settled normally when eligible after the event.
+                </Text>
+              </View>
               {!!selectedEvent?.earlyPayout && <View style={{ paddingVertical: 8, gap: 5 }}>
                 <Text style={styles.muted}>Tier: {selectedEvent.earlyPayout.tier} ({selectedEvent.earlyPayout.tierPercent}% standard allowance)</Text>
                 <Text style={styles.muted}>Eligible unsettled GBP earnings: {formatMoney(selectedEvent.earlyPayout.eligibleNet)}</Text>
