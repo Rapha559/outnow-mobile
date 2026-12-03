@@ -124,6 +124,7 @@ export default function NotificationsScreen() {
     void markRead(item);
     const url = typeof item.data?.url === 'string' ? item.data.url : '';
     if (url) { router.push(url as never); return; }
+    if (item.type === "EARLY_PAYOUT_APPROVED") { router.push("/promoter/early-payout" as never); return; }
     const ticketId = typeof item.data?.ticketId === 'string' ? item.data.ticketId : '';
     if (ticketId) { router.push(`/ticket/${ticketId}` as never); return; }
     const eventId = typeof item.data?.eventId === 'string' ? item.data.eventId : '';
