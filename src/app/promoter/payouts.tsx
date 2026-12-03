@@ -173,9 +173,9 @@ export default function PromoterPayoutsScreen(){
 
       {isInternational&&<View style={styles.statusCard}>
         <Text style={styles.statusLabel}>{data.country} · {data.currency} NATIVE PAYOUT LEDGER</Text>
-        <Text style={styles.statusTitle}>{nativeMoney(Number(localNative?.earned||0),data.currency)}</Text>
-        <Text style={styles.statusCopy}>Promoter payable · eligible for transfer: {nativeMoney(Number(localNative?.payoutReady||0),data.currency)}</Text>
-        <Text style={styles.statusCopy}>{data.nativePayoutNotice}</Text>
+        <Text style={styles.statusTitle}>{data.currency==="NGN"?"Not available":nativeMoney(Number(localNative?.earned||0),data.currency)}</Text>
+        <Text style={styles.statusCopy}>Promoter payable · eligible for transfer: {data.currency==="NGN"?"Not available":nativeMoney(Number(localNative?.payoutReady||0),data.currency)}</Text>
+        <Text style={styles.statusCopy}>Only {data.currency} earnings are shown. Live native payouts require separate authorisation.</Text>
         {data.nativePayouts.filter(item=>item.currency===data.currency).map(item=>
           <Text key={item.id} style={styles.copy}>{nativeMoney(Number(item.amountMinor)/100,item.currency)} · {item.status.replace(/_/g,' ')}</Text>)}
         <Text style={styles.instantNotice}>Country-specific Stripe settlement, payout eligibility and seller tax must be verified separately. No live transfers are enabled here.</Text>
@@ -192,12 +192,14 @@ export default function PromoterPayoutsScreen(){
       </View>}
       <PromoterIdentityCard />
 
+      {!isInternational&&<>
       {payoutState&&<View style={styles.statusCard}><Text style={styles.statusLabel}>CURRENT PAYOUT STATUS</Text><Text style={styles.statusTitle}>{payoutState.title}</Text><Text style={styles.statusCopy}>{payoutState.copy}</Text>{nextExpected&&<Text style={styles.nextCheck}>Next expected payout check: {dateInVenueZone(nextExpected,data.timeZone)}</Text>}</View>}
 
-      <Text style={styles.copy}>{isInternational?"Legacy GBP payout ledger — not convertible to your native currency":"GBP promoter payout ledger"}</Text>
+      <Text style={styles.copy}>{isInternational?"GBP promoter payout ledger":"GBP promoter payout ledger"}</Text>
       <View style={styles.grid}><Metric label="Pending" value={money(data.balance.pending)} helper="Event not finished yet"/><Metric label="Available" value={money(data.balance.available)} helper="Ready for payout job"/><Metric label="Processing" value={money(data.balance.processing)} helper="Transfer reserved"/><Metric label="Paid out" value={money(data.balance.paid)} helper="Already sent"/></View>
       {data.balance.outstandingDebt>0&&<View style={styles.debt}><Text style={styles.debtTitle}>Outstanding balance</Text><Text style={styles.debtAmount}>{money(data.balance.outstandingDebt)}</Text><Text style={styles.copy}>Future released earnings will offset this before a new payout can be sent.</Text></View>}
 
+      </>}
       {!isInternational&&!!stripe?.payoutsEnabled&&<View style={styles.instantCard}>
         <View style={styles.instantHeader}><View style={{flex:1}}><Text style={styles.statusLabel}>STRIPE INSTANT PAYOUT</Text><Text style={styles.instantTitle}>Get available Stripe funds sooner</Text><Text style={styles.statusCopy}>{instantDestination}</Text></View><Text style={styles.bolt}>⚡</Text></View>
         {instantLoading?<View style={styles.instantLoading}><ActivityIndicator color="#7c3aed"/></View>:instant?<>
@@ -212,10 +214,12 @@ export default function PromoterPayoutsScreen(){
         </>:<Text style={styles.instantNotice}>{instantError||'Instant payout status is unavailable.'}</Text>}
       </View>}
 
+      {!isInternational&&<>
       <View style={styles.section}><Text style={styles.sectionTitle}>How payout timing works</Text><Step number="1" title="Customer pays" text="Your promoter share starts in Pending while the event is still upcoming."/><Step number="2" title="Event finishes" text="Eligible pending money is released to Available after the event end time."/><Step number="3" title="Daily payout run" text="OutNow checks available balances each day at 00:00 UTC."/><Step number="4" title="Stripe receives transfer" text="If Stripe payouts are enabled and nothing is blocking the balance, the transfer is created and then marked Paid out when completed."/><Text style={styles.schedule}>Daily OutNow payout job: 00:00 UTC</Text></View>
 
       <View style={styles.section}><Text style={styles.sectionTitle}>Event balances</Text>{data.eventBalances.length===0?<View style={styles.emptyInline}><Text style={styles.emptyTitle}>No event balances yet</Text><Text style={styles.copy}>Event payout balances will appear after paid ticket sales.</Text></View>:data.eventBalances.map(item=><View key={item.id} style={styles.row}><View style={{flex:1}}><Text style={styles.rowTitle}>{item.eventTitle}</Text><Text style={styles.meta}>{item.eventStatus.replace(/_/g,' ')} · event ends {dateTime(item.eventEnd)}</Text><Text style={styles.meta}>{item.releasedAt?`Funds released ${dateTime(item.releasedAt)}`:item.expectedPayoutCheckAt?`Expected payout check ${dateTime(item.expectedPayoutCheckAt)}`:'Waiting for event completion'}</Text><Text style={styles.balanceBreakdown}>Pending {money(item.pending)} · Available {money(item.available)} · Processing {money(item.processing)}</Text></View><Text style={styles.rowAmount}>{money(item.pending+item.available+item.processing+item.paid)}</Text></View>)}</View>
       <View style={styles.section}><Text style={styles.sectionTitle}>Payout history</Text>{data.payouts.length===0?<View style={styles.emptyInline}><Text style={styles.emptyTitle}>No payouts yet</Text><Text style={styles.copy}>Completed and processing transfers will show here.</Text></View>:data.payouts.map(item=><View key={item.id} style={styles.row}><View style={{flex:1}}><Text style={styles.rowTitle}>{item.status.replace(/_/g,' ')}</Text><Text style={styles.meta}>{dateTime(item.paidAt||item.createdAt)}</Text>{item.statusNote&&<Text style={styles.errorSmall}>{item.statusNote}</Text>}</View><Text style={styles.rowAmount}>{money(item.amount)}</Text></View>)}</View>
+      </>}
     </>}
     <View style={{height:40}}/>
   </ScrollView></SafeAreaView></View>;

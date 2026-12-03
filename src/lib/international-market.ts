@@ -18,7 +18,8 @@ export function currencyForCountry(country:SupportedCountry):SellingCurrency {
 }
 const LOCALE:Record<SellingCurrency,string>={GBP:'en-GB',NGN:'en-NG',USD:'en-US',CAD:'en-CA',EUR:'en-IE'};
 export function nativeMoney(amount:number,currency:string):string {
- const code=(['GBP','NGN','USD','CAD','EUR'].includes(currency)?currency:'GBP') as SellingCurrency;
+ if (!['GBP','NGN','USD','CAD','EUR'].includes(currency)) return '—';
+ const code=currency as SellingCurrency;
  return new Intl.NumberFormat(LOCALE[code],{style:'currency',currency:code,
    minimumFractionDigits:2,maximumFractionDigits:2}).format(amount);
 }
