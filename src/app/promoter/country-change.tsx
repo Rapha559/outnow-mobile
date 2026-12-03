@@ -48,10 +48,10 @@ export default function PromoterCountryChangeScreen() {
     if(!sessionToken||busy||!data||data.hasPendingRequest||reason.trim().length<20)return;
     setBusy(true);setError("");setSuccess("");
     try{
-      await apiRequest("/api/promoter/country-change",{
+      const result=await apiRequest<{success:true;applied:boolean;message:string}>("/api/promoter/country-change",{
         method:"POST",body:JSON.stringify({toCountry,reason}),
       },sessionToken);
-      setSuccess("Request submitted. Your current country and currency remain unchanged.");
+      setSuccess(result.message);
       await load();
     }catch(e){setError(e instanceof Error?e.message:"Unable to submit request.");}
     finally{setBusy(false);}
@@ -104,7 +104,7 @@ export default function PromoterCountryChangeScreen() {
             <Pressable disabled={busy||reason.trim().length<20} onPress={()=>void submit()}
               style={{backgroundColor:"#7c3aed",opacity:busy||reason.trim().length<20?.45:1,
                 padding:15,borderRadius:12,alignItems:"center"}}>
-              <Text style={{color:"white",fontWeight:"800"}}>{busy?"Submitting…":"Submit country change request"}</Text>
+              <Text style={{color:"white",fontWeight:"800"}}>{busy?"Submitting…":data.locked?"Request admin country change":"Change country and currency"}</Text>
             </Pressable>
           </>}
           {data.requests.length>0&&<>
