@@ -1,15 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View, useColorScheme } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 
 type TicketType = {id:string;name:string;price:number;quantity:number;sold:number;isActive:boolean};
-type Guest={id:string;guestName:string;email:string;phone:string|null;quantity:number;status:string;ticketsIssued:number;checkedIn:number};
+type Guest={id:string;guestName:string;email:string;phone:string|null;quantity:number;status:string;ticketsIssued:number;checkedIn:number;reminder7SentAt?:string|null;reminder2SentAt?:string|null};
 type PrivateResponse={success:true;event:{id:string;title:string;status:string;accessMode:string;eligible:boolean;
-  ticketTypes:TicketType[];privateEventSettings?:{rsvpDeadline:string|null;allowTransfers:boolean}|null};invitations:Guest[]};
-type InviteResponse={success:true;message?:string;guests?:Array<{id:string;name:string;email:string;inviteUrl:string;emailed:boolean}>;inviteUrl?:string;emailed?:boolean};
+  ticketTypes:TicketType[];privateEventSettings?:{rsvpDeadline:string|null;allowTransfers:boolean;sendRsvpReminders:boolean}|null};invitations:Guest[];summary?:{invited:number;pending:number;accepted:number;declined:number;revoked:number;waitlisted:number;ticketsIssued:number;checkedIn:number}};
+type InviteResponse={success:true;message?:string;guests?:Array<{id:string;name:string;email:string;phone?:string|null;inviteUrl:string;emailed:boolean}>;inviteUrl?:string;emailed?:boolean};
 const modes=['PUBLIC','UNLISTED','PRIVATE'];
 
 export default function PrivateEventGuests(){
@@ -23,11 +23,14 @@ export default function PrivateEventGuests(){
   const [error,setError]=useState('');const [message,setMessage]=useState('');
   const [mode,setMode]=useState('PRIVATE');const [allowTransfers,setAllowTransfers]=useState(false);
   const [rsvpDeadline,setRsvpDeadline]=useState('');
+  const [reminders,setReminders]=useState(false);
+  const [query,setQuery]=useState("");
+  const [filter,setFilter]=useState("ALL");
   const [name,setName]=useState('');const [email,setEmail]=useState('');
   const [phone,setPhone]=useState('');const [quantity,setQuantity]=useState('1');
   const [ticketTypeId,setTicketTypeId]=useState('');
   const [csv,setCsv]=useState('');
-  const [created,setCreated]=useState<Array<{name:string;email:string;inviteUrl:string;emailed:boolean}>>([]);
+  const [created,setCreated]=useState<Array<{name:string;email:string;phone?:string|null;inviteUrl:string;emailed:boolean}>>([]);
   const path='/api/promoter/events/'+encodeURIComponent(id||'')+'/private';
   const load=useCallback(async (refresh=false)=>{
     if(!sessionToken||!id||user?.role!=='PROMOTER')return;
@@ -35,6 +38,7 @@ export default function PrivateEventGuests(){
     try{
       const d=await apiRequest<PrivateResponse>(path,{},sessionToken);
       setData(d);setMode(d.event.accessMode);setAllowTransfers(!!d.event.privateEventSettings?.allowTransfers);
+      setReminders(!!d.event.privateEventSettings?.sendRsvpReminders);
       setRsvpDeadline(d.event.privateEventSettings?.rsvpDeadline||'');
       setTicketTypeId(old=>old||d.event.ticketTypes.find(t=>t.isActive)?.id||'');
       setError('');
@@ -49,12 +53,19 @@ export default function PrivateEventGuests(){
       const r=await apiRequest<InviteResponse>(path,{method:'POST',body:JSON.stringify(payload)},sessionToken);
       setMessage(r.message||'Saved.');
       if(r.guests)setCreated(r.guests);
-      if(r.inviteUrl)setCreated([{name:'Invitation',email:'',inviteUrl:r.inviteUrl,emailed:!!r.emailed}]);
+      if(r.inviteUrl)setCreated([{name:'Invitation',email:'',phone:data?.invitations.find(g=>g.id===String(payload.invitationId))?.phone||null,inviteUrl:r.inviteUrl,emailed:!!r.emailed}]);
       await load(true);
     }catch(e){setError(e instanceof Error?e.message:'Unable to save.');}
     finally{setWorking(false);}
   }
-  async function shareInvite(url:string){await Share.share({message:'You have a private invitation on OutNow. RSVP securely: '+url});}
+  async function shareInvite(url:string,phone?:string|null){
+    const message='You have a private invitation on OutNow. Open your personal link and verify your invited email to RSVP: '+url;
+    const digits=(phone||'').replace(/\\D/g,'');
+    const to=digits.length>=10&&digits.length<=15?digits:'';
+    const deepLink='https://wa.me/'+to+'?text='+encodeURIComponent(message);
+    try { await Linking.openURL(deepLink); }
+    catch { await Share.share({message}); }
+  }
   function importGuestList(){
     const rows=csv.trim().split(/\r?\n/).filter(Boolean);
     if(rows.length<2){setError('Paste CSV with header name,email,phone,quantity.');return;}
@@ -67,6 +78,9 @@ export default function PrivateEventGuests(){
     };});
     void post({action:'IMPORT',guests});
   }
+  const filteredGuests=(data?.invitations||[]).filter(g=>
+    (filter==="ALL"||g.status===filter) &&
+    [g.guestName,g.email,g.phone||""].some(v=>v.toLowerCase().includes(query.trim().toLowerCase())));
   const button=(text:string,fn:()=>void,secondary=false,disabled=false)=><Pressable disabled={working||disabled}
     style={[styles.button,secondary&&styles.buttonAlt,(working||disabled)&&styles.disabled]} onPress={fn}>
       <Text style={[styles.buttonText,secondary&&styles.buttonAltText]}>{text}</Text></Pressable>;
@@ -97,6 +111,38 @@ export default function PrivateEventGuests(){
           <Text style={styles.muted}>Visibility must be selected before admin approval. Guest invitations are managed after setting the event to PRIVATE.</Text>
         </View>
         {data.event.accessMode==='PRIVATE'&&<>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>RSVP & attendance overview</Text>
+            <View style={[styles.row,{flexWrap:"wrap"}]}>
+              {([
+                ["Invited",data.summary?.invited??data.invitations.length],
+                ["Awaiting RSVP",data.summary?.pending??0],
+                ["Accepted",data.summary?.accepted??0],
+                ["Declined",data.summary?.declined??0],
+                ["Revoked",data.summary?.revoked??0],
+                ["Standby",data.summary?.waitlisted??0],
+                ["Tickets issued",data.summary?.ticketsIssued??0],
+                ["Checked in",data.summary?.checkedIn??0],
+              ] as Array<[string,number]>).map(([label,value])=>
+                <View key={label} style={{minWidth:110,flexGrow:1,padding:12,borderWidth:1,
+                  borderColor:dark?"#56436e":"#ddd6fe",borderRadius:12}}>
+                  <Text style={[styles.label,{fontSize:22}]}>{value}</Text>
+                  <Text style={styles.muted}>{label}</Text>
+                </View>)}
+            </View>
+            <Text style={styles.muted}>Guest count and issued tickets differ when a guest has plus-one allocations.</Text>
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Automatic RSVP email reminders</Text>
+            <Text style={styles.muted}>Optional transactional emails for guests still awaiting a response, approximately seven and two days before the RSVP deadline. No automatic WhatsApp messages.</Text>
+            <View style={[styles.row,{justifyContent:"space-between"}]}>
+              <Text style={styles.label}>Enable reminders</Text>
+              <Switch value={reminders} onValueChange={setReminders} trackColor={{true:"#7c3aed"}}/>
+            </View>
+            {button("Save reminder preference",()=>void post({action:"REMINDERS",enabled:reminders}),false,
+              !data.event.privateEventSettings?.rsvpDeadline||!["APPROVED","PUBLISHED"].includes(data.event.status))}
+            <Text style={styles.muted}>Disabled by default. Set a future RSVP deadline before approval.</Text>
+          </View>
           <View style={styles.card}><Text style={styles.cardTitle}>Invite a guest</Text>
             <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Full name" placeholderTextColor="#a99dbb"/>
             <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="Email" autoCapitalize="none" keyboardType="email-address" placeholderTextColor="#a99dbb"/>
@@ -108,19 +154,30 @@ export default function PrivateEventGuests(){
                 style={[styles.pill,ticketTypeId===t.id&&styles.selected]}><Text style={styles.pillText}>{t.name} · {t.sold}/{t.quantity}</Text></Pressable>
             )}</View>
             {button('Send guest invitation',()=>void post({action:'INVITE',name,email,phone,quantity:Number(quantity),ticketTypeId}),false,!name.trim()||!email.trim())}
+            {button('Add to standby waitlist',()=>void post({action:'WAITLIST_ADD',name,email,phone,quantity:Number(quantity),ticketTypeId}),true,!name.trim()||!email.trim())}
+            <Text style={styles.muted}>Standby entries do not reserve tickets or send an invitation. Once space becomes available, offer tickets from the guest list below.</Text>
           </View>
           <View style={styles.card}><Text style={styles.cardTitle}>Import guests (CSV)</Text>
+            <Text style={styles.muted}>The ticket quantity includes any plus-ones; unused invitations can be replaced after decline or revocation.</Text>
             <Text style={styles.muted}>Paste Excel-exported CSV with name,email,phone,quantity. Up to 25 rows per batch.</Text>
             <TextInput multiline numberOfLines={5} style={[styles.input,{minHeight:115,textAlignVertical:'top'}]}
               value={csv} onChangeText={setCsv} placeholder={"name,email,phone,quantity\nAda Example,ada@example.com,+2348000000000,2"}
               placeholderTextColor="#a99dbb"/>
             {button('Import guest list',importGuestList,false,!csv.trim())}
           </View>
-          <View style={styles.card}><Text style={styles.cardTitle}>Guests ({data.invitations.length})</Text>
-            {data.invitations.map(g=><View key={g.id} style={styles.guest}>
+          <View style={styles.card}><Text style={styles.cardTitle}>Guests ({filteredGuests.length} of {data.invitations.length})</Text>
+            <TextInput value={query} onChangeText={setQuery} style={styles.input} placeholder="Search guests by name or email"
+              placeholderTextColor={dark?"#a99dbb":"#64748b"}/>
+            <View style={styles.row}>{["ALL","INVITED","ACCEPTED","DECLINED","WAITLISTED","REVOKED"].map(value=>
+              <Pressable key={value} accessibilityRole="button" onPress={()=>setFilter(value)}
+                style={[styles.pill,filter===value&&styles.selected]}>
+                <Text style={styles.pillText}>{value}</Text>
+              </Pressable>)}</View>
+            {filteredGuests.map(g=><View key={g.id} style={styles.guest}>
               <Text style={styles.label}>{g.guestName} · {g.status}</Text>
               <Text style={styles.muted}>{g.email} · {g.ticketsIssued}/{g.quantity} tickets · {g.checkedIn} checked in</Text>
               <View style={styles.row}>
+                {g.status==='WAITLISTED'&&button('Offer available tickets',()=>void post({action:'OFFER_WAITLIST',invitationId:g.id}),true)}
                 {g.status==='INVITED'&&button('Renew link',()=>void post({action:'RESEND',invitationId:g.id}),true)}
                 {g.status!=='REVOKED'&&button('Revoke',()=>Alert.alert('Revoke invitation?',
                   'This will invalidate all QR tickets that have been issued to this guest.',
@@ -131,10 +188,10 @@ export default function PrivateEventGuests(){
           </View>
         </>}
         {created.length>0&&<View style={styles.card}><Text style={styles.cardTitle}>New invitation links</Text>
-          <Text style={styles.muted}>Share privately via WhatsApp. Each guest still verifies their email before claiming tickets.</Text>
+          <Text style={styles.muted}>WhatsApp opens a draft for you to send manually. Each guest must still verify their invited email to claim tickets.</Text>
           {created.map((x,i)=><View key={i} style={styles.guest}>
             <Text style={styles.label}>{x.name} {x.email} {x.emailed?'· Email sent':'· Email not sent'}</Text>
-            {button('Share invitation',()=>void shareInvite(x.inviteUrl))}
+            {button('Share via WhatsApp',()=>void shareInvite(x.inviteUrl,x.phone))}
           </View>)}
         </View>}
       </>}
