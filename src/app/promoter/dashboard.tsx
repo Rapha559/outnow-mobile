@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
@@ -19,6 +19,7 @@ const date=(v:string)=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'sho
 const dateTime=(v:string)=>new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(v));
 
 export default function PromoterDashboardScreen(){
+  const dark = useColorScheme() === 'dark';
   const {user,sessionToken,loading:authLoading}=useAuth();
   const [data,setData]=useState<DashboardResponse|null>(null);
   const [loading,setLoading]=useState(true);const [refreshing,setRefreshing]=useState(false);const [error,setError]=useState('');
@@ -34,11 +35,13 @@ export default function PromoterDashboardScreen(){
   if(!user||user.role!=='PROMOTER')return <View style={s.screen}><SafeAreaView style={s.center}><Text style={s.h2}>Promoter access required</Text></SafeAreaView></View>;
 
   return <View style={s.screen}><SafeAreaView edges={['top']} style={{flex:1}}><ScrollView contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} tintColor="#7c3aed"/>}>
-    <View style={s.top}><Pressable style={s.circle} onPress={()=>router.back()}><Text style={s.back}>‹</Text></Pressable><Text style={s.topTitle}>Promoter</Text><View style={{width:40}}/></View>
+    <View style={s.top}><Pressable accessibilityRole="button" accessibilityLabel="Go back" style={[s.circle, dark && { backgroundColor:'#21192e', borderColor:'#685680' }]} onPress={()=>router.back()}><Text style={[s.back, { color: dark ? '#f8f5ff' : '#111827' }]}>‹</Text></Pressable><Text style={s.topTitle}>Promoter</Text><View style={{width:40}}/></View>
     <Text style={s.eyebrow}>PROMOTER PORTAL</Text><Text style={s.title}>Dashboard</Text><Text style={s.sub}>{data?.promoter.businessName||user.name}</Text>
     {!!error&&<View style={s.error}><Text style={s.errorText}>{error}</Text></View>}
     {data&&<>
-      <View style={[s.status,data.promoter.readyToSellAndReceivePayouts&&s.statusReady]}><View style={{flex:1}}><Text style={s.eyebrowSmall}>ACCOUNT STATUS</Text><Text style={s.h3}>{isInternational?'International verification · live sales locked':data.promoter.readyToSellAndReceivePayouts?'Ready to sell & receive payouts':'Setup incomplete'}</Text><Text style={s.meta}>{isInternational?'Stripe test readiness does not authorise live native-currency sales or transfers.':data.promoter.readyToSellAndReceivePayouts?'Your promoter account is fully set up.':'Complete the items below before your account is fully ready.'}</Text></View><View style={[s.dot,data.promoter.readyToSellAndReceivePayouts&&s.dotGood]}/></View>
+      <View style={[s.status,data.promoter.readyToSellAndReceivePayouts&&s.statusReady, dark && (data.promoter.readyToSellAndReceivePayouts
+        ? { backgroundColor:'#142b23',borderColor:'#32664b' }
+        : { backgroundColor:'#30251a',borderColor:'#86662d' })]}><View style={{flex:1}}><Text style={[s.eyebrowSmall,dark && {color:'#d7adff'}]}>ACCOUNT STATUS</Text><Text style={[s.h3,dark && {color:'#fffaf0'}]}>{isInternational?'International verification · live sales locked':data.promoter.readyToSellAndReceivePayouts?'Ready to sell & receive payouts':'Setup incomplete'}</Text><Text style={[s.meta,dark && {color:'#e4d8c7'}]}>{isInternational?'Stripe test readiness does not authorise live native-currency sales or transfers.':data.promoter.readyToSellAndReceivePayouts?'Your promoter account is fully set up.':'Complete the items below before your account is fully ready.'}</Text></View><View style={[s.dot,data.promoter.readyToSellAndReceivePayouts&&s.dotGood]}/></View>
 
       <Text style={s.section}>Account setup</Text>
       <View style={s.setupCard}>
