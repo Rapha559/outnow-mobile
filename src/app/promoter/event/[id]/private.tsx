@@ -6,7 +6,7 @@ import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 
 type TicketType = {id:string;name:string;price:number;quantity:number;sold:number;isActive:boolean};
-type Guest={id:string;guestName:string;email:string;phone:string|null;quantity:number;status:string;ticketsIssued:number;checkedIn:number;reminder7SentAt?:string|null;reminder2SentAt?:string|null};
+type Guest={id:string;guestName:string;email:string;phone:string|null;quantity:number;status:string;ticketsIssued:number;checkedIn:number;revokedAt?:string|null;revocationReason?:string|null;revocationEmailSentAt?:string|null;reminder7SentAt?:string|null;reminder2SentAt?:string|null};
 type PrivateResponse={success:true;event:{id:string;title:string;status:string;accessMode:string;eligible:boolean;
   ticketTypes:TicketType[];privateEventSettings?:{rsvpDeadline:string|null;allowTransfers:boolean;sendRsvpReminders:boolean}|null};invitations:Guest[];summary?:{invited:number;pending:number;accepted:number;declined:number;revoked:number;waitlisted:number;ticketsIssued:number;checkedIn:number}};
 type InviteResponse={success:true;message?:string;guests?:Array<{id:string;name:string;email:string;phone?:string|null;inviteUrl:string;emailed:boolean}>;inviteUrl?:string;emailed?:boolean};
@@ -46,6 +46,8 @@ export default function PrivateEventGuests(){
   const [reminders,setReminders]=useState(false);
   const [query,setQuery]=useState("");
   const [filter,setFilter]=useState("ALL");
+  const [revokeId,setRevokeId]=useState<string|null>(null);
+  const [revokeReason,setRevokeReason]=useState("");
   const [name,setName]=useState('');const [email,setEmail]=useState('');
   const [phone,setPhone]=useState('');const [quantity,setQuantity]=useState('1');
   const [ticketTypeId,setTicketTypeId]=useState('');
@@ -207,11 +209,30 @@ export default function PrivateEventGuests(){
               <View style={styles.row}>
                 {g.status==='WAITLISTED'&&button('Offer available tickets',()=>void post({action:'OFFER_WAITLIST',invitationId:g.id}),true)}
                 {g.status==='INVITED'&&button('Renew link',()=>void post({action:'RESEND',invitationId:g.id}),true)}
-                {g.status!=='REVOKED'&&button('Revoke',()=>Alert.alert('Revoke invitation?',
-                  'This will invalidate all QR tickets that have been issued to this guest.',
-                  [{text:'Cancel',style:'cancel'},{text:'Revoke',style:'destructive',
-                    onPress:()=>void post({action:'REVOKE',invitationId:g.id})}]),true)}
+                {g.status!=='REVOKED'&&button(g.checkedIn>0?'Check-in complete — admin review':'Revoke invitation',()=>{
+                  setRevokeId(revokeId===g.id?null:g.id);setRevokeReason('');
+                },true,g.checkedIn>0)}
+                {g.status==='REVOKED'&&<View style={{gap:6,flex:1}}>
+                  {!!g.revocationReason&&<Text style={styles.muted}>Reason: {g.revocationReason}</Text>}
+                  <Text style={styles.muted}>Guest notification: {g.revocationEmailSentAt?'Email sent':'Not confirmed'}</Text>
+                  {!!g.revocationReason&&!g.revocationEmailSentAt&&button('Retry guest notification',()=>void post({action:'RETRY_REVOCATION_EMAIL',invitationId:g.id}),true)}
+                </View>}
               </View>
+              {revokeId===g.id && g.status!=='REVOKED'&&<View style={styles.revokePanel}>
+                <Text style={styles.label}>Confirm invitation cancellation</Text>
+                <Text style={styles.muted}>This revokes {g.quantity} allocated ticket(s) and cancels {g.ticketsIssued} issued QR ticket(s). The guest will receive your reason by email. This action cannot be undone.</Text>
+                <TextInput style={[styles.input,{minHeight:94,textAlignVertical:'top'}]}
+                  multiline maxLength={500} value={revokeReason} onChangeText={setRevokeReason}
+                  placeholder="Reason for revocation (10–500 characters)"
+                  placeholderTextColor={dark?'#a99dbb':'#64748b'}/>
+                {button('Confirm and revoke',()=>{
+                  const reason=revokeReason.trim();
+                  if(reason.length<10){Alert.alert('Reason required','Please enter at least 10 characters.');return;}
+                  setRevokeId(null);setRevokeReason('');
+                  void post({action:'REVOKE',invitationId:g.id,reason});
+                },false,revokeReason.trim().length<10)}
+                {button('Keep invitation',()=>{setRevokeId(null);setRevokeReason('');},true)}
+              </View>}
             </View>)}
           </View>
         </>}
@@ -253,6 +274,7 @@ function createStyles(dark:boolean){
   card:{borderWidth:1,borderColor:palette.border,backgroundColor:palette.card,borderRadius:16,padding:16,gap:12},
   cardTitle:{color:palette.text,fontWeight:'800',fontSize:19},
   label:{color:palette.text,fontWeight:'700',fontSize:14},muted:{color:palette.muted,fontSize:12,lineHeight:20,flexShrink:1},
+  revokePanel:{padding:12,borderWidth:1,borderColor:palette.error,borderRadius:12,gap:10},
   input:{backgroundColor:palette.input,color:palette.text,borderWidth:1,borderColor:palette.borderStrong,borderRadius:9,padding:12,fontSize:16,minHeight:48},
   row:{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'},
   statsGrid:{flexDirection:'row',flexWrap:'wrap',gap:10},
