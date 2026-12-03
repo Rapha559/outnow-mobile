@@ -39,6 +39,7 @@ type FundingAgreement = {
 };
 type Application = {
   documents: DocumentMeta[];
+  promoterStatus?: { code: string; title: string; message: string; realMoneyTransferred: boolean };
   id: string; eventId: string; eventTitle: string; amount: number; purpose: string;
   approvedAmount?: number | null; fundedAmount?: number; totalRecovered?: number; outstandingAmount?: number;
   status: string; createdAt: string; reviewNotes: string | null;
@@ -413,6 +414,14 @@ export default function PromoterEarlyPayoutScreen() {
                       <Text style={styles.eventName}>{app.eventTitle}</Text>
                       <Text style={styles.money}>{formatMoney(app.amount)}</Text>
                       <Text style={styles.muted}>{app.status.replace(/_/g, ' ')} · {completed}/7 requirements verified</Text>
+                      {!!app.promoterStatus && (
+                        <View style={{ padding: 12, borderRadius: 10, marginTop: 10,
+                          backgroundColor: dark ? '#29213b' : '#f3f0fd', gap: 4 }}>
+                          <Text style={[styles.checkName, { fontSize: 13 }]}>{app.promoterStatus.title}</Text>
+                          <Text style={styles.muted}>{app.promoterStatus.message}</Text>
+                          <Text style={styles.help}>A test transfer is not a real bank payout.</Text>
+                        </View>
+                      )}
                       <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, completed / 7 * 100)}%` }]} /></View>
                       <Text style={styles.link}>{expanded ? 'Hide requirements ↑' : 'View requirements ↓'}</Text>
                     </Pressable>
