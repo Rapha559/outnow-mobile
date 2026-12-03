@@ -21,7 +21,7 @@ const lagosDeadlineInput=(iso:string)=> {
 const lagosDeadlineIso=(local:string):string|null=>{
   const value=local.trim();
   if (!value) return null;
-  const match=/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})$/.exec(value);
+  const match=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(value);
   if (!match) throw new Error('Use the Nigeria local date and time format YYYY-MM-DD HH:mm.');
   const [year,month,day,hour,minute]=match.slice(1).map(Number);
   const stamp=Date.UTC(year,month-1,day,hour-1,minute);
@@ -86,7 +86,7 @@ export default function PrivateEventGuests(){
   }
   async function shareInvite(url:string,phone?:string|null){
     const message='You have a private invitation on OutNow. Open your personal link and verify your invited email to RSVP: '+url;
-    const digits=(phone||'').replace(/\\D/g,'');
+    const digits=(phone||'').replace(/\D/g,'');
     const to=digits.length>=10&&digits.length<=15?digits:'';
     const deepLink='https://wa.me/'+to+'?text='+encodeURIComponent(message);
     try { await Linking.openURL(deepLink); }
