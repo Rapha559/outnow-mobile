@@ -11,6 +11,26 @@ type PrivateResponse={success:true;event:{id:string;title:string;status:string;a
   ticketTypes:TicketType[];privateEventSettings?:{rsvpDeadline:string|null;allowTransfers:boolean;sendRsvpReminders:boolean}|null};invitations:Guest[];summary?:{invited:number;pending:number;accepted:number;declined:number;revoked:number;waitlisted:number;ticketsIssued:number;checkedIn:number}};
 type InviteResponse={success:true;message?:string;guests?:Array<{id:string;name:string;email:string;phone?:string|null;inviteUrl:string;emailed:boolean}>;inviteUrl?:string;emailed?:boolean};
 const modes=['PUBLIC','UNLISTED','PRIVATE'];
+const lagosDeadlineInput=(iso:string)=> {
+  if (!iso) return '';
+  const date=new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  // Nigeria is UTC+1 year-round; show calendar values rather than raw UTC.
+  return new Date(date.getTime()+60*60*1000).toISOString().slice(0,16).replace('T',' ');
+};
+const lagosDeadlineIso=(local:string):string|null=>{
+  const value=local.trim();
+  if (!value) return null;
+  const match=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(value);
+  if (!match) throw new Error('Use the Nigeria local date and time format YYYY-MM-DD HH:mm.');
+  const [year,month,day,hour,minute]=match.slice(1).map(Number);
+  const stamp=Date.UTC(year,month-1,day,hour-1,minute);
+  const parsed=new Date(stamp+60*60*1000);
+  if (parsed.getUTCFullYear()!==year || parsed.getUTCMonth()!==month-1 ||
+      parsed.getUTCDate()!==day || parsed.getUTCHours()!==hour ||
+      parsed.getUTCMinutes()!==minute) throw new Error('Enter a valid Nigerian date and time.');
+  return new Date(stamp).toISOString();
+};
 
 export default function PrivateEventGuests(){
   const scheme=useColorScheme();
@@ -39,7 +59,7 @@ export default function PrivateEventGuests(){
       const d=await apiRequest<PrivateResponse>(path,{},sessionToken);
       setData(d);setMode(d.event.accessMode);setAllowTransfers(!!d.event.privateEventSettings?.allowTransfers);
       setReminders(!!d.event.privateEventSettings?.sendRsvpReminders);
-      setRsvpDeadline(d.event.privateEventSettings?.rsvpDeadline||'');
+      setRsvpDeadline(lagosDeadlineInput(d.event.privateEventSettings?.rsvpDeadline||''));
       setTicketTypeId(old=>old||d.event.ticketTypes.find(t=>t.isActive)?.id||'');
       setError('');
     }catch(e){setError(e instanceof Error?e.message:'Unable to open guest management.');}
@@ -58,9 +78,15 @@ export default function PrivateEventGuests(){
     }catch(e){setError(e instanceof Error?e.message:'Unable to save.');}
     finally{setWorking(false);}
   }
+  async function savePrivacy(){
+    try {
+      const deadline=lagosDeadlineIso(rsvpDeadline);
+      await post({action:'SETTINGS',accessMode:mode,rsvpDeadline:deadline,allowTransfers});
+    } catch(e){setError(e instanceof Error?e.message:'Invalid RSVP deadline.');}
+  }
   async function shareInvite(url:string,phone?:string|null){
     const message='You have a private invitation on OutNow. Open your personal link and verify your invited email to RSVP: '+url;
-    const digits=(phone||'').replace(/\\D/g,'');
+    const digits=(phone||'').replace(/\D/g,'');
     const to=digits.length>=10&&digits.length<=15?digits:'';
     const deepLink='https://wa.me/'+to+'?text='+encodeURIComponent(message);
     try { await Linking.openURL(deepLink); }
@@ -99,21 +125,24 @@ export default function PrivateEventGuests(){
           <View style={styles.row}>{modes.map(value=><Pressable key={value}
             style={[styles.pill,mode===value&&styles.selected]} onPress={()=>setMode(value)}>
               <Text style={styles.pillText}>{value}</Text></Pressable>)}</View>
-          <Text style={styles.label}>RSVP deadline (ISO date, e.g. 2027-01-05T14:00:00Z; blank = none)</Text>
+          <Text style={styles.label}>RSVP deadline · Nigeria time (WAT)</Text>
           <TextInput value={rsvpDeadline} onChangeText={setRsvpDeadline} style={styles.input}
-            placeholder="YYYY-MM-DDTHH:mm:ssZ" placeholderTextColor={dark?"#a99dbb":"#64748b"}/>
+            placeholder="2027-01-05 15:00" autoCapitalize="none" autoCorrect={false}
+            accessibilityLabel="RSVP deadline in Nigeria local time"
+            placeholderTextColor={dark?"#a99dbb":"#64748b"}/>
+          <Text style={styles.muted}>Format: YYYY-MM-DD HH:mm (24-hour Nigeria time). Leave blank for no deadline.</Text>
           <View style={[styles.row,{justifyContent:'space-between'}]}>
             <Text style={styles.muted}>Permit verified account ticket transfers</Text>
             <Switch value={allowTransfers} onValueChange={setAllowTransfers} trackColor={{true:'#7c3aed'}}/>
           </View>
-          {button('Save event privacy settings',()=>void post({action:'SETTINGS',accessMode:mode,
-            rsvpDeadline:rsvpDeadline.trim()||null,allowTransfers}),false,!data.event.eligible)}
+          {button('Save event privacy settings',()=>void savePrivacy(),false,
+            !data.event.eligible||!['DRAFT','PENDING_REVIEW','REJECTED'].includes(data.event.status))}
           <Text style={styles.muted}>Visibility must be selected before admin approval. Guest invitations are managed after setting the event to PRIVATE.</Text>
         </View>
         {data.event.accessMode==='PRIVATE'&&<>
           <View style={styles.card}>
             <Text style={styles.cardTitle}>RSVP & attendance overview</Text>
-            <View style={[styles.row,{flexWrap:"wrap"}]}>
+            <View style={styles.statsGrid}>
               {([
                 ["Invited",data.summary?.invited??data.invitations.length],
                 ["Awaiting RSVP",data.summary?.pending??0],
@@ -124,8 +153,7 @@ export default function PrivateEventGuests(){
                 ["Tickets issued",data.summary?.ticketsIssued??0],
                 ["Checked in",data.summary?.checkedIn??0],
               ] as Array<[string,number]>).map(([label,value])=>
-                <View key={label} style={{minWidth:110,flexGrow:1,padding:12,borderWidth:1,
-                  borderColor:dark?"#56436e":"#ddd6fe",borderRadius:12}}>
+                <View key={label} style={styles.statTile}>
                   <Text style={[styles.label,{fontSize:22}]}>{value}</Text>
                   <Text style={styles.muted}>{label}</Text>
                 </View>)}
@@ -219,17 +247,19 @@ function createStyles(dark:boolean){
     success:dark?'#86efac':'#166534'
   };
   return StyleSheet.create({
-  screen:{flex:1,backgroundColor:palette.bg},content:{padding:18,paddingBottom:65,gap:15},
+  screen:{flex:1,backgroundColor:palette.bg},content:{paddingHorizontal:16,paddingTop:18,paddingBottom:65,gap:15},
   link:{color:palette.purple,fontSize:16},eyebrow:{color:palette.purpleSecondary,fontSize:11,fontWeight:'800',letterSpacing:1},
   title:{color:palette.text,fontSize:26,fontWeight:'900'},sub:{color:palette.muted,lineHeight:22},
   card:{borderWidth:1,borderColor:palette.border,backgroundColor:palette.card,borderRadius:16,padding:16,gap:12},
   cardTitle:{color:palette.text,fontWeight:'800',fontSize:19},
   label:{color:palette.text,fontWeight:'700',fontSize:14},muted:{color:palette.muted,fontSize:12,lineHeight:20,flexShrink:1},
-  input:{backgroundColor:palette.input,color:palette.text,borderWidth:1,borderColor:palette.borderStrong,borderRadius:9,padding:12,fontSize:14},
+  input:{backgroundColor:palette.input,color:palette.text,borderWidth:1,borderColor:palette.borderStrong,borderRadius:9,padding:12,fontSize:16,minHeight:48},
   row:{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'},
+  statsGrid:{flexDirection:'row',flexWrap:'wrap',gap:10},
+  statTile:{width:'47%',flexGrow:1,minWidth:0,padding:12,borderWidth:1,borderColor:palette.borderStrong,borderRadius:12,backgroundColor:palette.input},
   pill:{borderWidth:1,borderColor:palette.borderStrong,borderRadius:18,paddingVertical:9,paddingHorizontal:12},
   selected:{backgroundColor:palette.chipSelected,borderColor:palette.purple},pillText:{color:palette.chipText,fontWeight:'700',fontSize:12},
-  button:{backgroundColor:'#7c3aed',paddingVertical:12,paddingHorizontal:16,borderRadius:10,alignSelf:'flex-start'},
+  button:{backgroundColor:'#7c3aed',paddingVertical:13,paddingHorizontal:16,minHeight:46,borderRadius:10,alignSelf:'stretch',alignItems:'center',justifyContent:'center'},
   buttonAlt:{backgroundColor:palette.buttonAlt},buttonAltText:{color:palette.buttonAltText},disabled:{opacity:0.5},buttonText:{color:"#ffffff",fontWeight:'800'},
   error:{color:palette.error},success:{color:palette.success},guest:{paddingVertical:12,borderTopWidth:1,borderTopColor:palette.border,gap:6},
 });
