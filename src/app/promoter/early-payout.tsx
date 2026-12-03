@@ -11,7 +11,7 @@ import { useAuth } from '@/context/auth-context';
 import { API_BASE, apiRequest, ApiRequestError } from '@/lib/api';
 
 type EarlyPayoutCapacity = { tier: string; tierPercent: number; maxPercent: number; eligibleNet: number; committed: number; standardRemaining: number; absoluteRemaining: number; blocked: boolean; message: string | null };
-const GBP_TERMS_VERSION = 'gbp-early-payout-application-v1-2026-12';
+const GBP_TERMS_VERSION = 'gbp-early-payout-application-v2-one-allocation-2026-12';
 const GBP_TERMS = [
   ['1. Who may apply', 'UK-based OutNow promoters may apply for an approved upcoming GBP event. Applications do not guarantee eligibility or payment.'],
   ['2. Amount and limits', 'Promoters choose their request, subject to eligible net event earnings, their standard tier (0%, 20%, 30%, 40% or 50%) or approved documented exception, and an absolute 50% event limit.'],
@@ -19,7 +19,7 @@ const GBP_TERMS = [
   ['4. Verification', 'Identity, Stripe account readiness, outstanding disputes, refunds, cancellation and financial exposure are reviewed. OutNow may request additional information, approve less or reject.'],
   ['5. No automatic funding', 'This is an application review, not a binding funding agreement. Separate signed terms and written disbursement authorisation are required. Transfers are currently disabled.'],
   ['6. Recovery', 'If any early advance is separately agreed and paid, recovery, refunds and shortfalls will be governed by that later signed funding agreement, not this application.'],
-  ['7. Repeat requests', 'Cumulative advances and commitments count towards the event limit. Further requests cannot bypass the approved tier or exception or the absolute 50% cap.'],
+  ['7. Repeat requests', 'Only one approved early-payout allocation is permitted per event, no higher than 50% of eligible earnings or the approved tier/exception. After approval, additional ticket sales or recovered advances do not allow another request. A rejected application with no prior approval or funding may be resubmitted.'],
   ['8. Privacy and records', 'OutNow retains application evidence, acceptance timestamp and version for authorised review and audit under applicable privacy requirements.'],
 ] as const;
 
@@ -81,6 +81,7 @@ export default function PromoterEarlyPayoutScreen() {
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [oneAllocationAccepted, setOneAllocationAccepted] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState<Record<string, boolean>>({});
   const [signerNames, setSignerNames] = useState<Record<string, string>>({});
@@ -130,7 +131,7 @@ export default function PromoterEarlyPayoutScreen() {
   const canSubmit = !!sessionToken && !!eventId && validAmount &&
     purpose.trim().length >= 15 && purpose.trim().length <= 1000 &&
     EVIDENCE_TYPES.every(kind => !!evidence[kind.category]) &&
-    accepted && termsAccepted && !saving;
+    accepted && termsAccepted && oneAllocationAccepted && !saving;
 
   async function chooseDocument(category: EvidenceCategory) {
     try {
@@ -236,7 +237,7 @@ export default function PromoterEarlyPayoutScreen() {
           method: 'POST',
           body: JSON.stringify({
             eventId, amount: Number(amount), purpose: purpose.trim(),
-            acceptAgreement: accepted, acceptTerms: termsAccepted, termsVersion: GBP_TERMS_VERSION,
+            acceptAgreement: accepted, acceptTerms: termsAccepted, acceptOneAllocationRule: oneAllocationAccepted, termsVersion: GBP_TERMS_VERSION,
           }),
         },
         sessionToken,
@@ -263,6 +264,7 @@ export default function PromoterEarlyPayoutScreen() {
       setPurpose('');
       setAccepted(false);
       setTermsAccepted(false);
+      setOneAllocationAccepted(false);
       await load(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not submit application.');
@@ -398,6 +400,12 @@ export default function PromoterEarlyPayoutScreen() {
                   <Text style={styles.agreementText}>I have read and agree to the GBP Early Payout Terms & Conditions, including the absolute 50% cap, verification and separate funding authorisation. Required.</Text>
                 </Pressable>
               </View>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: oneAllocationAccepted }}
+                accessibilityLabel="Required: I understand I cannot apply again after one allocation is approved for this event, even if sales increase."
+                style={styles.agreement} onPress={() => setOneAllocationAccepted(!oneAllocationAccepted)}>
+                <Text style={styles.checkbox}>{oneAllocationAccepted ? '☑' : '☐'}</Text>
+                <Text style={styles.agreementText}>Required — I understand that once my early-payout allocation is approved, I cannot request another early payout for this event, even if ticket sales increase.</Text>
+              </Pressable>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: accepted }}
                 style={styles.agreement} onPress={() => setAccepted(!accepted)}>
                 <Text style={styles.checkbox}>{accepted ? '☑' : '☐'}</Text>
