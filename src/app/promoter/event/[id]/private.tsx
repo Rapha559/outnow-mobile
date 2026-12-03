@@ -8,7 +8,7 @@ import { apiRequest } from '@/lib/api';
 type TicketType = {id:string;name:string;price:number;quantity:number;sold:number;isActive:boolean};
 type Guest={id:string;guestName:string;email:string;phone:string|null;quantity:number;status:string;ticketsIssued:number;checkedIn:number;reminder7SentAt?:string|null;reminder2SentAt?:string|null};
 type PrivateResponse={success:true;event:{id:string;title:string;status:string;accessMode:string;eligible:boolean;
-  ticketTypes:TicketType[];privateEventSettings?:{rsvpDeadline:string|null;allowTransfers:boolean;sendRsvpReminders:boolean}|null};invitations:Guest[];summary?:{invited:number;pending:number;accepted:number;declined:number;revoked:number;ticketsIssued:number;checkedIn:number}};
+  ticketTypes:TicketType[];privateEventSettings?:{rsvpDeadline:string|null;allowTransfers:boolean;sendRsvpReminders:boolean}|null};invitations:Guest[];summary?:{invited:number;pending:number;accepted:number;declined:number;revoked:number;waitlisted:number;ticketsIssued:number;checkedIn:number}};
 type InviteResponse={success:true;message?:string;guests?:Array<{id:string;name:string;email:string;inviteUrl:string;emailed:boolean}>;inviteUrl?:string;emailed?:boolean};
 const modes=['PUBLIC','UNLISTED','PRIVATE'];
 
@@ -120,6 +120,7 @@ export default function PrivateEventGuests(){
                 ["Accepted",data.summary?.accepted??0],
                 ["Declined",data.summary?.declined??0],
                 ["Revoked",data.summary?.revoked??0],
+                ["Standby",data.summary?.waitlisted??0],
                 ["Tickets issued",data.summary?.ticketsIssued??0],
                 ["Checked in",data.summary?.checkedIn??0],
               ] as Array<[string,number]>).map(([label,value])=>
@@ -153,6 +154,8 @@ export default function PrivateEventGuests(){
                 style={[styles.pill,ticketTypeId===t.id&&styles.selected]}><Text style={styles.pillText}>{t.name} · {t.sold}/{t.quantity}</Text></Pressable>
             )}</View>
             {button('Send guest invitation',()=>void post({action:'INVITE',name,email,phone,quantity:Number(quantity),ticketTypeId}),false,!name.trim()||!email.trim())}
+            {button('Add to standby waitlist',()=>void post({action:'WAITLIST_ADD',name,email,phone,quantity:Number(quantity),ticketTypeId}),true,!name.trim()||!email.trim())}
+            <Text style={styles.muted}>Standby entries do not reserve tickets or send an invitation. Once space becomes available, offer tickets from the guest list below.</Text>
           </View>
           <View style={styles.card}><Text style={styles.cardTitle}>Import guests (CSV)</Text>
             <Text style={styles.muted}>The ticket quantity includes any plus-ones; unused invitations can be replaced after decline or revocation.</Text>
@@ -165,7 +168,7 @@ export default function PrivateEventGuests(){
           <View style={styles.card}><Text style={styles.cardTitle}>Guests ({filteredGuests.length} of {data.invitations.length})</Text>
             <TextInput value={query} onChangeText={setQuery} style={styles.input} placeholder="Search guests by name or email"
               placeholderTextColor={dark?"#a99dbb":"#64748b"}/>
-            <View style={styles.row}>{["ALL","INVITED","ACCEPTED","DECLINED","REVOKED"].map(value=>
+            <View style={styles.row}>{["ALL","INVITED","ACCEPTED","DECLINED","WAITLISTED","REVOKED"].map(value=>
               <Pressable key={value} accessibilityRole="button" onPress={()=>setFilter(value)}
                 style={[styles.pill,filter===value&&styles.selected]}>
                 <Text style={styles.pillText}>{value}</Text>
@@ -174,6 +177,7 @@ export default function PrivateEventGuests(){
               <Text style={styles.label}>{g.guestName} · {g.status}</Text>
               <Text style={styles.muted}>{g.email} · {g.ticketsIssued}/{g.quantity} tickets · {g.checkedIn} checked in</Text>
               <View style={styles.row}>
+                {g.status==='WAITLISTED'&&button('Offer available tickets',()=>void post({action:'OFFER_WAITLIST',invitationId:g.id}),true)}
                 {g.status==='INVITED'&&button('Renew link',()=>void post({action:'RESEND',invitationId:g.id}),true)}
                 {g.status!=='REVOKED'&&button('Revoke',()=>Alert.alert('Revoke invitation?',
                   'This will invalidate all QR tickets that have been issued to this guest.',
