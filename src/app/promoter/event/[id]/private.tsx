@@ -9,7 +9,7 @@ type TicketType = {id:string;name:string;price:number;quantity:number;sold:numbe
 type Guest={id:string;guestName:string;email:string;phone:string|null;quantity:number;status:string;ticketsIssued:number;checkedIn:number;reminder7SentAt?:string|null;reminder2SentAt?:string|null};
 type PrivateResponse={success:true;event:{id:string;title:string;status:string;accessMode:string;eligible:boolean;
   ticketTypes:TicketType[];privateEventSettings?:{rsvpDeadline:string|null;allowTransfers:boolean;sendRsvpReminders:boolean}|null};invitations:Guest[];summary?:{invited:number;pending:number;accepted:number;declined:number;revoked:number;waitlisted:number;ticketsIssued:number;checkedIn:number}};
-type InviteResponse={success:true;message?:string;guests?:Array<{id:string;name:string;email:string;inviteUrl:string;emailed:boolean}>;inviteUrl?:string;emailed?:boolean};
+type InviteResponse={success:true;message?:string;guests?:Array<{id:string;name:string;email:string;phone?:string|null;inviteUrl:string;emailed:boolean}>;inviteUrl?:string;emailed?:boolean};
 const modes=['PUBLIC','UNLISTED','PRIVATE'];
 
 export default function PrivateEventGuests(){
@@ -30,7 +30,7 @@ export default function PrivateEventGuests(){
   const [phone,setPhone]=useState('');const [quantity,setQuantity]=useState('1');
   const [ticketTypeId,setTicketTypeId]=useState('');
   const [csv,setCsv]=useState('');
-  const [created,setCreated]=useState<Array<{name:string;email:string;inviteUrl:string;emailed:boolean}>>([]);
+  const [created,setCreated]=useState<Array<{name:string;email:string;phone?:string|null;inviteUrl:string;emailed:boolean}>>([]);
   const path='/api/promoter/events/'+encodeURIComponent(id||'')+'/private';
   const load=useCallback(async (refresh=false)=>{
     if(!sessionToken||!id||user?.role!=='PROMOTER')return;
@@ -53,7 +53,7 @@ export default function PrivateEventGuests(){
       const r=await apiRequest<InviteResponse>(path,{method:'POST',body:JSON.stringify(payload)},sessionToken);
       setMessage(r.message||'Saved.');
       if(r.guests)setCreated(r.guests);
-      if(r.inviteUrl)setCreated([{name:'Invitation',email:'',inviteUrl:r.inviteUrl,emailed:!!r.emailed}]);
+      if(r.inviteUrl)setCreated([{name:'Invitation',email:'',phone:data?.invitations.find(g=>g.id===String(payload.invitationId))?.phone||null,inviteUrl:r.inviteUrl,emailed:!!r.emailed}]);
       await load(true);
     }catch(e){setError(e instanceof Error?e.message:'Unable to save.');}
     finally{setWorking(false);}
@@ -191,7 +191,7 @@ export default function PrivateEventGuests(){
           <Text style={styles.muted}>WhatsApp opens a draft for you to send manually. Each guest must still verify their invited email to claim tickets.</Text>
           {created.map((x,i)=><View key={i} style={styles.guest}>
             <Text style={styles.label}>{x.name} {x.email} {x.emailed?'· Email sent':'· Email not sent'}</Text>
-            {button('Share via WhatsApp',()=>void shareInvite(x.inviteUrl))}
+            {button('Share via WhatsApp',()=>void shareInvite(x.inviteUrl,x.phone))}
           </View>)}
         </View>}
       </>}
