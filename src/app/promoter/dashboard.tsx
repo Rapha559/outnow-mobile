@@ -9,7 +9,10 @@ import {nativeMoney,dateInVenueZone} from '@/lib/international-market';
 
 type DashboardEvent={id:string;title:string;date:string;venue:string;status:string;capacity:number;ticketsSold:number;revenue:number;pricingCurrency:string};
 type NextPayout={amount:number;expectedAt:string;status:'PROCESSING'|'READY'|'BLOCKED'|'SCHEDULED';eventCount:number;eventTitles:string[]}|null;
-type DashboardResponse={success:true;promoter:{country:string;currency:string;timeZone:string;businessName:string;isVerified:boolean;stripeConnected:boolean;stripeOnboardingDone:boolean;stripeChargesEnabled:boolean;stripePayoutsEnabled:boolean;businessProfileComplete:boolean;taxpayerInfoComplete:boolean;readyToSellAndReceivePayouts:boolean};nativeCurrencyBalances:Array<{currency:string;earned:string;payoutReady:string;payoutStatus:string}>;
+type DashboardResponse={success:true;accountFinance?:{
+  currency:string;grossSales:number;bookingFees:number|null;commission:number|null;
+  refunds:number;netEarnings:number|null;paidOrders:number;refundDataIncomplete:boolean;
+};promoter:{country:string;currency:string;timeZone:string;businessName:string;isVerified:boolean;stripeConnected:boolean;stripeOnboardingDone:boolean;stripeChargesEnabled:boolean;stripePayoutsEnabled:boolean;businessProfileComplete:boolean;taxpayerInfoComplete:boolean;readyToSellAndReceivePayouts:boolean};nativeCurrencyBalances:Array<{currency:string;earned:string;payoutReady:string;payoutStatus:string}>;
  revenueByCurrency:Record<string,{grossSales:number;bookingFees:number;commission:number;refunds:number;paidOrders:number}>;
  nativeLiveSalesEnabled:boolean;
  stats:{totalEvents:number;ticketsSold:number;paidOrders:number;grossSales:number;bookingFees:number;commission:number;refunds:number;promoterRefundDebit:number;netPayout:number;refundRate:number;checkedIn:number};payout:{pending:number;available:number;processing:number;paid:number};nextPayout:NextPayout;events:DashboardEvent[]};
@@ -27,6 +30,8 @@ export default function PromoterDashboardScreen(){
   useEffect(()=>{if(!authLoading&&user?.role==='PROMOTER')void load();else if(!authLoading)setLoading(false);},[authLoading,user?.role,load]);
   const market=data?.promoter.currency??'GBP';
   const isInternational=market!=='GBP';
+  const finance=data?.accountFinance;
+  const formatAccount=(value:number|null|undefined)=>value==null?'Not available':nativeMoney(value,market);
   const nativeBalance=data?.nativeCurrencyBalances.find(balance=>balance.currency===market);
   const nativeRevenue=data?.revenueByCurrency[market];
   const upcoming=useMemo(()=>{const now=Date.now();return (data?.events||[]).filter(e=>new Date(e.date).getTime()>=now).sort((a,b)=>+new Date(a.date)-+new Date(b.date));},[data?.events]);
@@ -53,23 +58,36 @@ export default function PromoterDashboardScreen(){
         <SetupItem title="Payouts enabled" detail="Stripe can receive your promoter payouts" complete={data.promoter.stripePayoutsEnabled} onPress={()=>router.push('/promoter/payouts' as never)} last/>
       </View>
 
-      <View style={s.grid}><Stat label="Events" value={String(data.stats.totalEvents)}/><Stat label="Tickets sold" value={String(data.stats.ticketsSold)}/><Stat label="Gross sales" value={money(data.stats.grossSales)}/><Stat label="Net revenue" value={money(data.stats.netPayout)}/><Stat label="Orders" value={String(data.stats.paidOrders)}/><Stat label="Checked in" value={String(data.stats.checkedIn)}/></View>
+      <View style={s.grid}><Stat label="Events" value={String(data.stats.totalEvents)}/><Stat label="Tickets sold" value={String(data.stats.ticketsSold)}/><Stat label="Gross sales" value={formatAccount(finance?.grossSales)}/><Stat label="Net revenue" value={formatAccount(finance?.netEarnings)}/><Stat label="Orders" value={String(finance?.paidOrders??0)}/><Stat label="Checked in" value={String(data.stats.checkedIn)}/></View>
 
-      <Text style={s.section}>Finance snapshot</Text><View style={s.card}><Line label="Gross sales" value={money(data.stats.grossSales)}/><Line label="Booking fees" value={`− ${money(data.stats.bookingFees)}`}/><Line label="OutNow commission" value={`− ${money(data.stats.commission)}`}/><Line label="Refund impact" value={`− ${money(data.stats.promoterRefundDebit)}`}/><View style={s.divider}/><Line label="Net promoter revenue" value={money(data.stats.netPayout)} strong/><Text style={s.note}>{data.stats.refundRate}% refund rate · {money(data.stats.refunds)} refunded to customers</Text></View>
-
+      <Text style={s.section}>Finance snapshot · {market}</Text>
+      <View style={s.card}>
+        <Line label="Gross sales" value={formatAccount(finance?.grossSales)}/>
+        <Line label="Booking fees" value={formatAccount(finance?.bookingFees)}/>
+        <Line label="OutNow commission" value={formatAccount(finance?.commission)}/>
+        <Line label="Customer refunds" value={formatAccount(finance?.refunds)}/>
+        <View style={s.divider}/>
+        <Line label="Net promoter earnings" value={formatAccount(finance?.netEarnings)} strong/>
+        {finance?.refundDataIncomplete&&<Text style={s.blocked}>Some refunds are missing their original currency amount.</Text>}
+        <Text style={s.note}>All amounts shown here are recorded in {market}; no exchange conversion is applied.</Text>
+      </View>
       {isInternational&&<View style={s.card}>
-        <Text style={s.sectionNoMargin}>Native {market} earnings</Text>
-        <Text style={s.note}>Country {data.promoter.country} · Timezone {data.promoter.timeZone}. Same-currency payment and payout ledgers are separate from GBP balances.</Text>
-        <Line label="Paid ticket sales" value={nativeMoney(nativeRevenue?.grossSales||0,market)}/>
-        <Line label="Promoter payable ledger" value={nativeMoney(Number(nativeBalance?.earned||0),market)}/>
-        <Line label="Eligible for transfer" value={nativeMoney(Number(nativeBalance?.payoutReady||0),market)}/>
-        <Text style={s.blocked}>Live {market} transfers locked until Stripe settlement, tax and cross-border approval are verified.</Text>
+        <Text style={s.sectionNoMargin}>Payout eligibility · {market}</Text>
+        <Line label="Unpaid promoter earnings" value={market==='NGN'?'Not available':nativeMoney(Number(nativeBalance?.earned||0),market)}/>
+        <Line label="Stripe transfer-ready" value={market==='NGN'?'Not available':nativeMoney(Number(nativeBalance?.payoutReady||0),market)}/>
+        <Text style={s.blocked}>Native {market} transfers are not yet enabled. No bank payout is promised.</Text>
       </View>}
-      <Text style={s.section}>{isInternational?"Legacy GBP next payout":"Next payout"}</Text><View style={s.payoutCard}>{data.nextPayout?<><View style={s.row}><View><Text style={s.eyebrowSmall}>FORECAST</Text><Text style={s.payoutAmount}>{money(data.nextPayout.amount)}</Text></View><View style={[s.badge,data.nextPayout.status==='BLOCKED'&&s.badgeBad]}><Text style={[s.badgeText,data.nextPayout.status==='BLOCKED'&&s.badgeTextBad]}>{data.nextPayout.status}</Text></View></View><Text style={s.payoutDate}>{dateTime(data.nextPayout.expectedAt)}</Text><Text style={s.meta}>{data.nextPayout.eventCount} event{data.nextPayout.eventCount===1?'':'s'} included{data.nextPayout.eventTitles.length?` · ${data.nextPayout.eventTitles.slice(0,2).join(', ')}`:''}</Text>{data.nextPayout.status==='BLOCKED'&&<Text style={s.blocked}>Complete Stripe payout setup before this money can be sent.</Text>}<Pressable style={s.purpleButton} onPress={()=>router.push('/promoter/payouts')}><Text style={s.buttonText}>View payout details</Text></Pressable></>:<><Text style={s.h3}>No payout scheduled</Text><Text style={s.meta}>A forecast appears after an event has eligible promoter funds.</Text></>}</View>
+{!isInternational&&<>      <Text style={s.section}>Next payout</Text><View style={s.payoutCard}>{data.nextPayout?<><View style={s.row}><View><Text style={s.eyebrowSmall}>FORECAST</Text><Text style={s.payoutAmount}>{money(data.nextPayout.amount)}</Text></View><View style={[s.badge,data.nextPayout.status==='BLOCKED'&&s.badgeBad]}><Text style={[s.badgeText,data.nextPayout.status==='BLOCKED'&&s.badgeTextBad]}>{data.nextPayout.status}</Text></View></View><Text style={s.payoutDate}>{dateTime(data.nextPayout.expectedAt)}</Text><Text style={s.meta}>{data.nextPayout.eventCount} event{data.nextPayout.eventCount===1?'':'s'} included{data.nextPayout.eventTitles.length?` · ${data.nextPayout.eventTitles.slice(0,2).join(', ')}`:''}</Text>{data.nextPayout.status==='BLOCKED'&&<Text style={s.blocked}>Complete Stripe payout setup before this money can be sent.</Text>}<Pressable style={s.purpleButton} onPress={()=>router.push('/promoter/payouts')}><Text style={s.buttonText}>View payout details</Text></Pressable></>:<><Text style={s.h3}>No payout scheduled</Text><Text style={s.meta}>A forecast appears after an event has eligible promoter funds.</Text></>}</View>
 
+</>}
+      {isInternational&&<View style={s.payoutCard}>
+        <Text style={s.sectionNoMargin}>Next {market} payout</Text>
+        <Text style={s.h3}>Not scheduled</Text>
+        <Text style={s.meta}>Settlement and live transfer eligibility are not yet enabled for this currency.</Text>
+      </View>}
       <Text style={s.section}>Promoter tools</Text><View style={s.tools}><Tool title="Promoter profile & reviews" sub="Audience, reputation and verified customer feedback" route="/promoter/profile"/><Tool title="Analytics" sub="Revenue, conversion, refunds and comparison" route="/promoter/analytics"/><Tool title="AI sales insights" sub="Ask questions and identify events that need attention" route="/promoter/insights"/><Tool title="Reports & CSV exports" sub="Download secure sales reports for your records" route="/promoter/reports"/><Tool title="Events" sub="Create and manage events" route="/promoter/events"/><Tool title="Staff" sub="Assign scanner access to your event team" route="/promoter/staff"/><Tool title="Orders" sub="Customer purchases and refunds" route="/promoter/orders"/><Tool title="Attendees" sub="Check-ins and ticket holders" route="/promoter/attendees"/><Tool title="Payouts & Stripe" sub="Balances and payout timing" route="/promoter/payouts"/></View>
 
-      <Text style={s.section}>{isInternational?"Legacy GBP payout balance":"Payout balance"}</Text><View style={s.card}><Line label="Pending" value={money(data.payout.pending)}/><Line label="Available" value={money(data.payout.available)}/><Line label="Processing" value={money(data.payout.processing)}/><Line label="Paid out" value={money(data.payout.paid)}/></View>
+      {!isInternational&&<><Text style={s.section}>Payout balance · GBP</Text><View style={s.card}><Line label="Pending" value={money(data.payout.pending)}/><Line label="Available" value={money(data.payout.available)}/><Line label="Processing" value={money(data.payout.processing)}/><Line label="Paid out" value={money(data.payout.paid)}/></View></>}
 
       <View style={s.sectionHead}><Text style={s.sectionNoMargin}>Upcoming events</Text><Text style={s.count}>{upcoming.length}</Text></View>{upcoming.length===0?<View style={s.empty}><Text style={s.h3}>No upcoming events</Text></View>:<View style={{gap:10}}>{upcoming.slice(0,6).map(e=><Pressable key={e.id} style={s.event} onPress={()=>router.push({pathname:'/promoter/event/[id]',params:{id:e.id}})}><Text style={s.eventStatus}>{e.status.replace(/_/g,' ')}</Text><Text style={s.eventTitle}>{e.title}</Text><Text style={s.meta}>{dateInVenueZone(e.date,data.promoter.timeZone)} · {e.venue}</Text><View style={s.eventBottom}><Text style={s.meta}>{e.ticketsSold}/{e.capacity} sold</Text><Text style={s.eventMoney}>{nativeMoney(e.revenue,e.pricingCurrency)}</Text></View></Pressable>)}</View>}
     </>}
