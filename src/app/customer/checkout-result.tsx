@@ -8,7 +8,7 @@ import { apiRequest } from '@/lib/api';
 import { publishTicketRefresh } from '@/lib/ticket-sync';
 
 type IssuedTicket={id:string;ticketNumber:string;status:string;ticketTypeName:string};
-type Order={id:string;orderNumber:string;status:string;paymentStatus:string|null;isFree?:boolean;ticketCount:number;tickets:IssuedTicket[];event:{id?:string;title:string}};
+type Order={id:string;orderNumber:string;status:string;paymentStatus:string|null;provider?:string|null;paymentReconciliationStatus?:string|null;isFree?:boolean;ticketCount:number;tickets:IssuedTicket[];event:{id?:string;title:string}};
 type StatusResponse={success:true;order:Order};
 type ResultState='checking'|'paid'|'pending'|'failed'|'not-found';
 const FAILURE_STATES=new Set(['FAILED','CANCELLED','EXPIRED','REFUNDED']);
@@ -36,6 +36,7 @@ export default function CheckoutResultScreen(){
           latest=found;setOrder(found);
           const payment=String(found.paymentStatus||'').toUpperCase();
           const status=String(found.status||'').toUpperCase();
+          if(found.paymentReconciliationStatus==='REVIEW_REQUIRED'){setState('pending');setError('Payment received but tickets require review. Do not pay again; contact OutNow support with your order number.');return;}
           if(status==='PAID'||payment==='SUCCEEDED'){
             if((found.ticketCount||found.tickets?.length||0)>0){
               publishTicketRefresh();
@@ -43,6 +44,7 @@ export default function CheckoutResultScreen(){
               return;
             }
             setState('pending');
+          }else if(found.provider==='PAYSTACK'&&(FAILURE_STATES.has(status)||FAILURE_STATES.has(payment))){setState('pending');setError('Paystack payment status may still be reconciled. Check your order or contact support before paying again.');return;
           }else if(FAILURE_STATES.has(status)||FAILURE_STATES.has(payment)){
             setState('failed');return;
           }else{
