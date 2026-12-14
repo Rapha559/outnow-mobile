@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { NigeriaFinancePanel } from '@/components/nigeria-finance-panel';
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import { PromoterIdentityCard } from '@/components/promoter-identity-card';
@@ -66,6 +67,9 @@ export default function PromoterPayoutsScreen(){
       // hide the independent promoter earnings ledger or regular payouts.
       const payouts=await apiRequest<PayoutResponse>('/api/mobile/promoter/payouts',{},sessionToken);
       setData(payouts);
+      if(payouts.country==='NG'&&payouts.currency==='NGN'){
+        setStripe(null);setStripeError(null);setInstant(null);setInstantError('');return;
+      }
       const stripeResult=await apiRequest<StripeStatus>('/api/mobile/promoter/stripe',{},sessionToken)
         .then(status=>({status,error:null as string|null}))
         .catch(reason=>({status:null,error:reason instanceof Error?reason.message:'Unable to refresh Stripe status.'}));
@@ -149,12 +153,14 @@ export default function PromoterPayoutsScreen(){
   },[data,stripe?.payoutsEnabled,stripeError]);
 
   const isInternational=data?.currency!=='GBP';
+  const isNigeria=data?.country==='NG'&&data.currency==='NGN';
   const canApplyForGbpEarlyPayout=data?.country==='GB' && data.currency==='GBP';
   const localNative=data?.nativeCurrencyBalances.find(item=>item.currency===data.currency);
   const instantDestination=instant?.destination
     ? `${instant.destination.bankName||(instant.destination.type==='card'?'Card':'Bank account')} ending ${instant.destination.last4||'••••'}`
     : 'Connected payout account';
 
+  if(isNigeria && data)return <View style={styles.screen}><SafeAreaView style={styles.safe} edges={['top']}><View style={styles.top}><Pressable accessibilityRole="button" style={styles.circle} onPress={()=>router.back()}><Text style={styles.back}>‹</Text></Pressable><Text style={styles.topTitle}>NGN payouts</Text><View style={{width:40}}/></View><ScrollView contentContainerStyle={styles.content}><NigeriaFinancePanel/>{(data.balance.pending!==0||data.balance.available!==0||data.balance.processing!==0||data.balance.paid!==0||data.payouts.length>0)&&<View style={styles.section}><Text style={styles.sectionTitle}>Historical GBP payouts</Text><Text style={styles.copy}>Separate from the NGN wallet. Existing GBP records only.</Text><Text style={styles.copy}>Pending {money(data.balance.pending)} · Available {money(data.balance.available)} · Paid {money(data.balance.paid)}</Text>{data.payouts.map(item=><Text key={item.id} style={styles.copy}>{money(item.amount)} · {item.status.replace(/_/g,' ')} · {dateTime(item.createdAt)}</Text>)}</View>}<View style={{height:40}}/></ScrollView></SafeAreaView></View>;
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={styles.safe}><View style={styles.top}><Pressable style={styles.circle} onPress={()=>router.back()}><Text style={styles.back}>‹</Text></Pressable><Text style={styles.topTitle}>Payouts</Text><Pressable style={styles.circle} onPress={()=>void load(true)}><Text style={styles.refresh}>↻</Text></Pressable></View><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} colors={['#7c3aed']} tintColor="#7c3aed"/>}>
     <Text style={styles.eyebrow}>PROMOTER PORTAL</Text><Text style={styles.title}>Payouts & Stripe</Text><Text style={styles.copy}>See exactly where your money is and what needs to happen before it reaches your Stripe account.</Text>
     {!!notice&&<View style={styles.noticeBox}><Text style={styles.notice}>{notice}</Text></View>}

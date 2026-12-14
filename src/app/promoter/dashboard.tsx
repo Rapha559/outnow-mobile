@@ -29,6 +29,7 @@ export default function PromoterDashboardScreen(){
   useEffect(()=>{if(!authLoading&&user?.role==='PROMOTER')void load();else if(!authLoading)setLoading(false);},[authLoading,user?.role,load]);
   const market=data?.promoter.currency??'GBP';
   const isInternational=market!=='GBP';
+  const isNigeria=data?.promoter.country==='NG'&&market==='NGN';
   const finance=data?.accountFinance;
   const formatAccount=(value:number|null|undefined)=>value==null?'Not available':nativeMoney(value,market);
   const nativeBalance=data?.nativeCurrencyBalances.find(balance=>balance.currency===market);
@@ -42,7 +43,7 @@ export default function PromoterDashboardScreen(){
     <Text style={[s.eyebrow,dark&&darkStyles.eyebrow]}>PROMOTER PORTAL</Text><Text style={[s.title,dark&&darkStyles.title]}>Dashboard</Text><Text style={[s.sub,dark&&darkStyles.sub]}>{data?.promoter.businessName||user.name}</Text>
     {!!error&&<View style={s.error}><Text style={s.errorText}>{error}</Text></View>}
     {data&&<>
-      <View style={[s.status,dark&&darkStyles.status,data.promoter.readyToSellAndReceivePayouts&&s.statusReady, dark && (data.promoter.readyToSellAndReceivePayouts
+      {!isNigeria&&<><View style={[s.status,dark&&darkStyles.status,data.promoter.readyToSellAndReceivePayouts&&s.statusReady, dark && (data.promoter.readyToSellAndReceivePayouts
         ? { backgroundColor:'#142b23',borderColor:'#32664b' }
         : { backgroundColor:'#30251a',borderColor:'#86662d' })]}><View style={{flex:1}}><Text style={[s.eyebrowSmall,dark && {color:'#d7adff'}]}>ACCOUNT STATUS</Text><Text style={[s.h3,dark&&darkStyles.h3,dark && {color:'#fffaf0'}]}>{isInternational?'International verification · live sales locked':data.promoter.readyToSellAndReceivePayouts?'Ready to sell & receive payouts':'Setup incomplete'}</Text><Text style={[s.meta,dark&&darkStyles.meta,dark && {color:'#e4d8c7'}]}>{isInternational?'Stripe test readiness does not authorise live native-currency sales or transfers.':data.promoter.readyToSellAndReceivePayouts?'Your promoter account is fully set up.':'Complete the items below before your account is fully ready.'}</Text></View><View style={[s.dot,data.promoter.readyToSellAndReceivePayouts&&s.dotGood]}/></View>
 
@@ -54,7 +55,7 @@ export default function PromoterDashboardScreen(){
         <SetupItem title="Stripe onboarding" detail="Complete Stripe identity and business checks" complete={data.promoter.stripeOnboardingDone} onPress={()=>router.push('/promoter/payouts' as never)}/>
         <SetupItem title="Charges enabled" detail="Stripe can accept customer payments" complete={data.promoter.stripeChargesEnabled} onPress={()=>router.push('/promoter/payouts' as never)}/>
         <SetupItem title="Payouts enabled" detail="Stripe can receive your promoter payouts" complete={data.promoter.stripePayoutsEnabled} onPress={()=>router.push('/promoter/payouts' as never)} last/>
-      </View>
+      </View></>}
 
       <View style={s.grid}><Stat label="Total events" value={String(data.stats.totalEvents)}/><Stat label="Tickets sold" value={String(data.stats.ticketsSold)}/><Stat label={`${market} paid revenue`} value={formatAccount(finance?.grossSales)}/><Stat label="Refunds" value={formatAccount(finance?.refunds)}/></View>
 
@@ -69,7 +70,7 @@ export default function PromoterDashboardScreen(){
         {finance?.refundDataIncomplete&&<Text style={[s.blocked,dark&&darkStyles.blocked]}>Some refunds are missing their original currency amount.</Text>}
         <Text style={[s.note,dark&&darkStyles.note]}>All amounts shown here are recorded in {market}; no exchange conversion is applied.</Text>
       </View>
-      {isInternational&&<View style={[s.card,dark&&darkStyles.card]}>
+      {isInternational&&!isNigeria&&<View style={[s.card,dark&&darkStyles.card]}>
         <Text style={[s.sectionNoMargin,dark&&darkStyles.sectionNoMargin]}>Payout eligibility · {market}</Text>
         <Line label="Unpaid promoter earnings" value={market==='NGN'?'Not available':nativeMoney(Number(nativeBalance?.earned||0),market)}/>
         <Line label="Stripe transfer-ready" value={market==='NGN'?'Not available':nativeMoney(Number(nativeBalance?.payoutReady||0),market)}/>
@@ -78,12 +79,12 @@ export default function PromoterDashboardScreen(){
 {!isInternational&&<>      <Text style={[s.section,dark&&darkStyles.section]}>Next payout</Text><View style={[s.payoutCard,dark&&darkStyles.payoutCard]}>{data.nextPayout?<><View style={s.row}><View><Text style={s.eyebrowSmall}>FORECAST</Text><Text style={[s.payoutAmount,dark&&darkStyles.payoutAmount]}>{money(data.nextPayout.amount)}</Text></View><View style={[s.badge,data.nextPayout.status==='BLOCKED'&&s.badgeBad]}><Text style={[s.badgeText,data.nextPayout.status==='BLOCKED'&&s.badgeTextBad]}>{data.nextPayout.status}</Text></View></View><Text style={[s.payoutDate,dark&&darkStyles.payoutDate]}>{dateTime(data.nextPayout.expectedAt)}</Text><Text style={[s.meta,dark&&darkStyles.meta]}>{data.nextPayout.eventCount} event{data.nextPayout.eventCount===1?'':'s'} included{data.nextPayout.eventTitles.length?` · ${data.nextPayout.eventTitles.slice(0,2).join(', ')}`:''}</Text>{data.nextPayout.status==='BLOCKED'&&<Text style={[s.blocked,dark&&darkStyles.blocked]}>Complete Stripe payout setup before this money can be sent.</Text>}<Pressable style={s.purpleButton} onPress={()=>router.push('/promoter/payouts')}><Text style={s.buttonText}>View payout details</Text></Pressable></>:<><Text style={[s.h3,dark&&darkStyles.h3]}>No payout scheduled</Text><Text style={[s.meta,dark&&darkStyles.meta]}>A forecast appears after an event has eligible promoter funds.</Text></>}</View>
 
 </>}
-      {isInternational&&<View style={[s.payoutCard,dark&&darkStyles.payoutCard]}>
+      {isInternational&&!isNigeria&&<View style={[s.payoutCard,dark&&darkStyles.payoutCard]}>
         <Text style={[s.sectionNoMargin,dark&&darkStyles.sectionNoMargin]}>Next {market} payout</Text>
         <Text style={[s.h3,dark&&darkStyles.h3]}>Not scheduled</Text>
         <Text style={[s.meta,dark&&darkStyles.meta]}>Settlement and live transfer eligibility are not yet enabled for this currency.</Text>
       </View>}
-      <Text style={[s.section,dark&&darkStyles.section]}>Promoter tools</Text><View style={[s.tools,dark&&darkStyles.tools]}><Tool title="Promoter profile & reviews" sub="Audience, reputation and verified customer feedback" route="/promoter/profile"/><Tool title="Analytics" sub="Revenue, conversion, refunds and comparison" route="/promoter/analytics"/><Tool title="AI sales insights" sub="Ask questions and identify events that need attention" route="/promoter/insights"/><Tool title="Reports & CSV exports" sub="Download secure sales reports for your records" route="/promoter/reports"/><Tool title="Events" sub="Create and manage events" route="/promoter/events"/><Tool title="Staff" sub="Assign scanner access to your event team" route="/promoter/staff"/><Tool title="Orders" sub="Customer purchases and refunds" route="/promoter/orders"/><Tool title="Attendees" sub="Check-ins and ticket holders" route="/promoter/attendees"/><Tool title="Payouts & Stripe" sub="Balances and payout timing" route="/promoter/payouts"/></View>
+      <Text style={[s.section,dark&&darkStyles.section]}>Promoter tools</Text><View style={[s.tools,dark&&darkStyles.tools]}><Tool title="Promoter profile & reviews" sub="Audience, reputation and verified customer feedback" route="/promoter/profile"/><Tool title="Analytics" sub="Revenue, conversion, refunds and comparison" route="/promoter/analytics"/><Tool title="AI sales insights" sub="Ask questions and identify events that need attention" route="/promoter/insights"/><Tool title="Reports & CSV exports" sub="Download secure sales reports for your records" route="/promoter/reports"/><Tool title="Events" sub="Create and manage events" route="/promoter/events"/><Tool title="Staff" sub="Assign scanner access to your event team" route="/promoter/staff"/><Tool title="Orders" sub="Customer purchases and refunds" route="/promoter/orders"/><Tool title="Attendees" sub="Check-ins and ticket holders" route="/promoter/attendees"/><Tool title={isNigeria?"NGN payouts":"Payouts & Stripe"} sub="Balances and payout timing" route="/promoter/payouts"/></View>
 
       {!isInternational&&<><Text style={[s.section,dark&&darkStyles.section]}>Payout balance · GBP</Text><View style={[s.card,dark&&darkStyles.card]}><Line label="Pending" value={money(data.payout.pending)}/><Line label="Available" value={money(data.payout.available)}/><Line label="Processing" value={money(data.payout.processing)}/><Line label="Paid out" value={money(data.payout.paid)}/></View></>}
 
