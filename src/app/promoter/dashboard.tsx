@@ -18,7 +18,6 @@ type DashboardResponse={success:true;accountFinance?:{
  stats:{totalEvents:number;ticketsSold:number;paidOrders:number;grossSales:number;bookingFees:number;commission:number;refunds:number;promoterRefundDebit:number;netPayout:number;refundRate:number;checkedIn:number};payout:{pending:number;available:number;processing:number;paid:number};nextPayout:NextPayout;events:DashboardEvent[]};
 
 const money=(v:number)=>`£${v.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
-const date=(v:string)=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'}).format(new Date(v));
 const dateTime=(v:string)=>new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(v));
 
 export default function PromoterDashboardScreen(){
@@ -33,7 +32,6 @@ export default function PromoterDashboardScreen(){
   const finance=data?.accountFinance;
   const formatAccount=(value:number|null|undefined)=>value==null?'Not available':nativeMoney(value,market);
   const nativeBalance=data?.nativeCurrencyBalances.find(balance=>balance.currency===market);
-  const nativeRevenue=data?.revenueByCurrency[market];
   const upcoming=useMemo(()=>{const now=Date.now();return (data?.events||[]).filter(e=>new Date(e.date).getTime()>=now).sort((a,b)=>+new Date(a.date)-+new Date(b.date));},[data?.events]);
 
   if(authLoading||loading)return <View style={[s.screen,dark&&darkStyles.screen]}><SafeAreaView style={s.center}><ActivityIndicator size="large" color="#7c3aed"/></SafeAreaView></View>;
@@ -58,7 +56,7 @@ export default function PromoterDashboardScreen(){
         <SetupItem title="Payouts enabled" detail="Stripe can receive your promoter payouts" complete={data.promoter.stripePayoutsEnabled} onPress={()=>router.push('/promoter/payouts' as never)} last/>
       </View>
 
-      <View style={s.grid}><Stat label="Events" value={String(data.stats.totalEvents)}/><Stat label="Tickets sold" value={String(data.stats.ticketsSold)}/><Stat label="Gross sales" value={formatAccount(finance?.grossSales)}/><Stat label="Net revenue" value={formatAccount(finance?.netEarnings)}/><Stat label="Orders" value={String(finance?.paidOrders??0)}/><Stat label="Checked in" value={String(data.stats.checkedIn)}/></View>
+      <View style={s.grid}><Stat label="Total events" value={String(data.stats.totalEvents)}/><Stat label="Tickets sold" value={String(data.stats.ticketsSold)}/><Stat label={`${market} paid revenue`} value={formatAccount(finance?.grossSales)}/><Stat label="Refunds" value={formatAccount(finance?.refunds)}/></View>
 
       <Text style={[s.section,dark&&darkStyles.section]}>Finance snapshot · {market}</Text>
       <View style={[s.card,dark&&darkStyles.card]}>
