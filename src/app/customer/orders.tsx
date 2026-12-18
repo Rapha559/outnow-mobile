@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -41,6 +41,8 @@ function refundTone(key:string){if(key==='REFUNDED')return styles.refundDone;if(
 export default function CustomerOrdersScreen(){
   const {isAuthenticated,sessionToken}=useAuth();
   const {orderId}=useLocalSearchParams<{orderId?:string}>();
+  const identity=useRef(sessionToken);identity.current=sessionToken;
+  const [loadedSession,setLoadedSession]=useState<string|null>(null);
   const [orders,setOrders]=useState<Order[]>([]);
   const [loading,setLoading]=useState(true);
   const [refreshing,setRefreshing]=useState(false);
@@ -59,12 +61,12 @@ export default function CustomerOrdersScreen(){
       refresh?setRefreshing(true):setLoading(true);
       setError('');
       const data=await apiRequest<Response>('/api/mobile/orders',{},sessionToken);
-      setOrders(data.orders||[]);
-    }catch(err){setError(err instanceof Error?err.message:'Unable to load your orders.');}
-    finally{setLoading(false);setRefreshing(false);}
+      if(identity.current===sessionToken){setOrders(data.orders||[]);setLoadedSession(sessionToken);}
+    }catch(err){if(identity.current===sessionToken)setError(err instanceof Error?err.message:'Unable to load your orders.');}
+    finally{if(identity.current===sessionToken){setLoading(false);setRefreshing(false);}}
   },[sessionToken]);
 
-  useFocusEffect(useCallback(()=>{void load();return()=>{};},[load]));
+  useFocusEffect(useCallback(()=>{setOrders([]);setLoadedSession(null);setRefundOrderId(null);void load();},[load]));
 
   const filtered=useMemo(()=>{
     const q=query.trim().toLowerCase();
@@ -111,14 +113,14 @@ export default function CustomerOrdersScreen(){
     <View style={styles.top}><Pressable style={styles.circle} onPress={()=>router.back()}><Text style={styles.back}>‹</Text></Pressable><Text style={styles.topTitle}>Orders & refunds</Text><Pressable style={styles.circle} onPress={()=>void load(true)}><Text style={styles.refresh}>↻</Text></Pressable></View>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} colors={['#7c3aed']} tintColor="#7c3aed"/>}>
       <Text style={styles.eyebrow}>YOUR OUTNOW</Text><Text style={styles.title}>Orders & refunds</Text><Text style={styles.copy}>Track purchases, request eligible refunds and follow progress from review to completion.</Text>
-      <View style={styles.summary}><Metric label="Orders" value={String(orders.length)}/>{totals.map(total=><Metric key={total.currency} label={`${total.currency} purchases`} value={money(total.amount,total.currency)}/>)}</View>
+      {loadedSession===sessionToken&&<View style={styles.summary}><Metric label="Orders" value={String(orders.length)}/>{totals.map(total=><Metric key={total.currency} label={`${total.currency} purchases`} value={money(total.amount,total.currency)}/>)}</View>}
       {!!message&&<View style={styles.successBox}><Text style={styles.successText}>{message}</Text></View>}
       {!!error&&<View style={styles.errorBox}><Text style={styles.error}>{error}</Text></View>}
       {orderId&&<Pressable style={styles.secondary} onPress={()=>router.replace('/customer/orders')}><Text style={styles.secondaryText}>Show all orders</Text></Pressable>}
       <TextInput value={query} onChangeText={setQuery} placeholder="Search orders or events" placeholderTextColor="#9ca3af" style={styles.search}/>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{['ALL','PENDING','PAID','PARTIALLY_REFUNDED','REFUNDED','CANCELLED'].map(item=><Pressable key={item} onPress={()=>setFilter(item)} style={[styles.filter,filter===item&&styles.filterActive]}><Text style={[styles.filterText,filter===item&&styles.filterTextActive]}>{item==='ALL'?'All':item.replace(/_/g,' ')}</Text></Pressable>)}</ScrollView>
 
-      {loading?<View style={styles.state}><ActivityIndicator size="large" color="#7c3aed"/></View>:filtered.length===0?<View style={styles.state}><Text style={styles.emptyTitle}>{orders.length?'No matching orders':'No orders yet'}</Text><Text style={styles.copy}>{orders.length?'Try another search or filter.':'Your completed purchases will appear here.'}</Text></View>:<View style={styles.list}>
+      {loading||loadedSession!==sessionToken&&!error?<View style={styles.state}><ActivityIndicator size="large" color="#7c3aed"/></View>:loadedSession!==sessionToken||filtered.length===0?<View style={styles.state}><Text style={styles.emptyTitle}>{orders.length?'No matching orders':'No orders yet'}</Text><Text style={styles.copy}>{orders.length?'Try another search or filter.':'Your completed purchases will appear here.'}</Text></View>:<View style={styles.list}>
         {filtered.map(order=><View key={order.id} style={styles.card}>
           <Image source={{uri:imageUrl(order.event.image)}} style={styles.image} contentFit="cover"/>
           <View style={styles.body}>

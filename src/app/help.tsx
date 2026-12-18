@@ -8,6 +8,8 @@ const pages = [
   { title:'Buying tickets', detail:'Orders, checkout and receiving tickets', path:'/help/tickets/buy-tickets' },
   { title:'Refunds and payments', detail:'Refund eligibility and payment questions', path:'/help/payments/refunds' },
   { title:'Account and sign-in', detail:'Password, verification and account help', path:'/help/account/login' },
+  { title:'Event transparency', detail:'How OutNow reports event financial information', path:'/event-transparency' },
+  { title:'Refund policy', detail:'Read the current refund terms', path:'/refund-policy' },
   { title:'Frequently asked questions', detail:'Find answers to common questions', path:'/help/faq' },
   { title:'Search help centre', detail:'Browse the latest OutNow help articles', path:'/help/search' },
   { title:'Contact OutNow', detail:'Get help from the support team', path:'/contact' },

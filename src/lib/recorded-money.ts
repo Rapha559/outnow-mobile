@@ -13,7 +13,7 @@ export function refundPayload(value: number, limit: number | null, currency: str
   return { amount: value };
 }
 
-export function purchaseTotals(orders: Array<{status: string; paidCurrency: string; paidTotal: number | null}>) {
+export function purchaseTotals(orders: {status: string; paidCurrency: string; paidTotal: number | null}[]) {
   const totals: Record<string, number> = {};
   for (const order of orders) {
     if (!['PAID','PARTIALLY_REFUNDED','REFUNDED'].includes(order.status)) continue;

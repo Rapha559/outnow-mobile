@@ -14,7 +14,7 @@ export default function StaffScanner() {
     let current=true;
     setVerified(null);setFailed(false);
     if(!sessionToken||user?.role!=='CUSTOMER'||!eventId)return;
-    apiRequest<{assignments:Array<{event:{id:string};permissions:{checkIn:boolean}}>}>('/api/mobile/staff/access',{},sessionToken).then(data=>{
+    apiRequest<{assignments:{event:{id:string};permissions:{checkIn:boolean}}[]}>('/api/mobile/staff/access',{},sessionToken).then(data=>{
       if(!current)return;
       if(data.assignments.some(assignment=>assignment.event.id===eventId&&assignment.permissions.checkIn))setVerified(eventId);
       else setFailed(true);
