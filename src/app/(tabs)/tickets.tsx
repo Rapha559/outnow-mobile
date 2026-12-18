@@ -1,38 +1,66 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
-import { API_BASE, apiRequest } from '@/lib/api';
+import { API_BASE, ApiRequestError, apiRequest } from '@/lib/api';
 import { syncEventReminders } from '@/lib/event-reminders';
-import { offlineTicketKeys, readOfflineValue, writeOfflineValue } from '@/lib/offline-ticket-cache';
+import { offlineTicketKeys, readOfflineValue, writeOfflineValue, invalidateOfflineTicketDetails, clearAccountOfflineTickets } from '@/lib/offline-ticket-cache';
+import { passIsUsable } from '@/lib/recorded-money';
 import { subscribeTicketRefresh } from '@/lib/ticket-sync';
 
-type MobileTicket={id:string;ticketNumber:string;status:string;attendeeName?:string|null;attendeeEmail?:string|null;qrCode:string;qrDataUrl:string;ticketType:{id:string;name:string;price:number};order:{id:string;orderNumber:string;status:string;total:number};event:{id:string;title:string;date:string;endDate?:string|null;venue:string;location:string;image?:string|null;status:string}};
+type MobileTicket={id:string;ticketNumber:string;status:string;checkedInAt?:string|null;attendeeName?:string|null;attendeeEmail?:string|null;qrCode:string;qrDataUrl:string;ticketType:{id:string;name:string;price:number|null;currency:string};order:{id:string;orderNumber:string;status:string;total:number|null;currency:string};event:{id:string;title:string;date:string;endDate?:string|null;venue:string;location:string;image?:string|null;status:string}};
 function imageUrl(value?:string|null){if(!value)return `${API_BASE}/images/event-placeholder.jpg`;return /^https?:\/\//i.test(value)?value:`${API_BASE}${value.startsWith('/')?value:`/${value}`}`;}
 function dateLabel(value:string){const d=new Date(value);return Number.isNaN(d.getTime())?value:new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(d);}
 function statusLabel(status:string){const value=String(status||'').toUpperCase();if(value==='VALID'||value==='ACTIVE')return'Active';if(value==='USED')return'Used';if(value==='REFUNDED')return'Refunded';if(value==='VOID'||value==='CANCELLED')return'Void';if(value==='TRANSFERRED')return'Transferred';return value?value.charAt(0)+value.slice(1).toLowerCase():'Unknown';}
-function isActiveStatus(status:string){return['VALID','ACTIVE'].includes(String(status||'').toUpperCase());}
 
 export default function TicketsScreen(){
   const {loading:authLoading,isAuthenticated,sessionToken,user}=useAuth();const [tickets,setTickets]=useState<MobileTicket[]>([]);const [loading,setLoading]=useState(false);const [refreshing,setRefreshing]=useState(false);const [error,setError]=useState('');const [offline,setOffline]=useState(false);const [cachedAt,setCachedAt]=useState('');const [filter,setFilter]=useState<'UPCOMING'|'ALL'|'PAST'>('UPCOMING');
-  const cacheKey=user?.id?offlineTicketKeys.list(user.id):'';
-  const loadTickets=useCallback(async(refresh=false)=>{if(!sessionToken||!user?.id)return;try{refresh?setRefreshing(true):setLoading(true);setError('');const data=await apiRequest<{success:true;tickets:MobileTicket[]}>('/api/mobile/tickets',{},sessionToken);const next=data.tickets||[];setTickets(next);setOffline(false);setCachedAt('');void writeOfflineValue(offlineTicketKeys.list(user.id),next).catch(()=>undefined);void syncEventReminders(next).catch(()=>undefined);}catch(err){const cached=await readOfflineValue<MobileTicket[]>(offlineTicketKeys.list(user.id));if(cached){setTickets(cached.value||[]);setOffline(true);setCachedAt(cached.savedAt);setError('You are offline. Showing tickets saved on this device.');}else setError(err instanceof Error?err.message:'Unable to load your tickets.');}finally{setLoading(false);setRefreshing(false);}},[sessionToken,user?.id]);
-  useEffect(()=>{if(sessionToken&&user?.id)void loadTickets();else{setTickets([]);setOffline(false);setCachedAt('');}},[sessionToken,user?.id,loadTickets]);
+  const version=useRef(0);
+  const identity=useRef(user?.id);
+  identity.current=user?.id;
+  const [visibleAccount,setVisibleAccount]=useState<string|null>(null);
+  const accountTickets=visibleAccount===user?.id?tickets:[];
+  const loadTickets=useCallback(async(refresh=false)=>{
+    if(!sessionToken||!user?.id)return;
+    const account=user.id,request=++version.current;
+    const current=()=>request===version.current&&identity.current===account;
+    try{
+      refresh?setRefreshing(true):setLoading(true);setError('');
+      const data=await apiRequest<{success:true;tickets:MobileTicket[]}>('/api/mobile/tickets',{},sessionToken);
+      if(!current())return;
+      const next=data.tickets||[];
+      setVisibleAccount(account);setTickets(next);setOffline(false);setCachedAt('');
+      await invalidateOfflineTicketDetails(account,next.filter(passIsUsable).map(ticket=>ticket.id)).catch(()=>undefined);
+      if(current())await writeOfflineValue(offlineTicketKeys.list(account),next).catch(()=>undefined);
+      if(current())void syncEventReminders(next.filter(passIsUsable)).catch(()=>undefined);
+    }catch(err){
+      if(!current())return;
+      if(err instanceof ApiRequestError){
+        setTickets([]);setOffline(false);setCachedAt('');setError(err.message);
+        await clearAccountOfflineTickets(account).catch(()=>undefined);return;
+      }
+      const cached=await readOfflineValue<MobileTicket[]>(offlineTicketKeys.list(account));
+      if(!current())return;
+      if(cached){setVisibleAccount(account);setTickets(cached.value||[]);setOffline(true);setCachedAt(cached.savedAt);setError('Offline: showing last-synced tickets. Entry is verified at the venue.');}
+      else {setTickets([]);setError(err instanceof Error?err.message:'Unable to load your tickets.');}
+    }finally{if(current()){setLoading(false);setRefreshing(false);}}
+  },[sessionToken,user?.id]);
+  useEffect(()=>{setTickets([]);setVisibleAccount(null);setOffline(false);setCachedAt('');if(sessionToken&&user?.id)void loadTickets();return()=>{version.current++;};},[sessionToken,user?.id,loadTickets]);
   useEffect(()=>subscribeTicketRefresh(()=>{if(sessionToken&&user?.id)void loadTickets(true);}),[sessionToken,user?.id,loadTickets]);
   useFocusEffect(useCallback(()=>{if(sessionToken&&user?.id)void loadTickets(true);},[sessionToken,user?.id,loadTickets]));
-  const visible=useMemo(()=>{const now=Date.now();return tickets.filter(ticket=>{const end=new Date(ticket.event.endDate||ticket.event.date).getTime();if(filter==='ALL')return true;if(filter==='PAST')return end<now;return end>=now;});},[tickets,filter]);
+  const visible=useMemo(()=>{const now=Date.now();return accountTickets.filter(ticket=>{const end=new Date(ticket.event.endDate||ticket.event.date).getTime();if(filter==='ALL')return true;if(filter==='PAST')return end<now;return end>=now;});},[accountTickets,filter]);
   if(authLoading)return <View style={styles.screen}><SafeAreaView style={styles.center}><ActivityIndicator size="large" color="#7c3aed"/></SafeAreaView></View>;
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={styles.safe}><ScrollView contentContainerStyle={styles.content} refreshControl={isAuthenticated?<RefreshControl refreshing={refreshing} onRefresh={()=>void loadTickets(true)} tintColor="#7c3aed" colors={['#7c3aed']}/>:undefined}>
     <Text style={styles.eyebrow}>YOUR OUTNOW</Text><Text style={styles.title}>My Tickets</Text><Text style={styles.copy}>Paid tickets refresh automatically. Open one for the QR code, transfer controls and refund options.</Text>
-    {offline&&<View style={styles.offlineBanner}><View style={styles.offlineDot}/><View style={{flex:1}}><Text style={styles.offlineTitle}>Offline tickets available</Text><Text style={styles.offlineText}>You can still open saved tickets and QR codes.{cachedAt?` Last synced ${dateLabel(cachedAt)}.`:''}</Text></View></View>}
-    {!isAuthenticated?<View style={styles.state}><Text style={styles.icon}>🎟</Text><Text style={styles.cardTitle}>Sign in to see your tickets</Text><Text style={styles.cardCopy}>Use the same OutNow account you used when purchasing.</Text><Pressable style={styles.primary} onPress={()=>router.push('/login')}><Text style={styles.primaryText}>Sign in</Text></Pressable><Pressable style={styles.secondary} onPress={()=>router.push('/signup')}><Text style={styles.secondaryText}>Create account</Text></Pressable></View>:loading&&tickets.length===0?<View style={styles.state}><ActivityIndicator size="large" color="#7c3aed"/></View>:error&&tickets.length===0?<View style={styles.state}><Text style={styles.cardTitle}>Couldn't load tickets</Text><Text style={styles.cardCopy}>{error}</Text><Pressable style={styles.primary} onPress={()=>void loadTickets()}><Text style={styles.primaryText}>Try again</Text></Pressable></View>:tickets.length===0?<View style={styles.state}><Text style={styles.icon}>🎟</Text><Text style={styles.cardTitle}>No tickets yet</Text><Text style={styles.cardCopy}>Confirmed Stripe purchases will appear here automatically.</Text><Pressable style={styles.primary} onPress={()=>router.push('/(tabs)/explore')}><Text style={styles.primaryText}>Explore events</Text></Pressable></View>:<>
-      <View style={styles.quickRow}><Pressable style={styles.ordersButton} onPress={()=>router.push('/customer/orders')}><Text style={styles.ordersText}>Order history</Text></Pressable><Pressable style={styles.ordersButton} onPress={()=>router.push('/customer/reminders')}><Text style={styles.ordersText}>Reminders</Text></Pressable></View>
+    {isAuthenticated&&visibleAccount===user?.id&&offline&&<View style={styles.offlineBanner}><View style={styles.offlineDot}/><View style={{flex:1}}><Text style={styles.offlineTitle}>Offline tickets available</Text><Text style={styles.offlineText}>You can open saved tickets. The venue must verify the latest ticket status.{cachedAt?` Last synced ${dateLabel(cachedAt)}.`:''}</Text></View></View>}
+    {isAuthenticated&&<View style={styles.quickRow}><Pressable style={styles.ordersButton} onPress={()=>router.push('/customer/orders')}><Text style={styles.ordersText}>Order history</Text></Pressable><Pressable style={styles.ordersButton} onPress={()=>router.push('/customer/reminders')}><Text style={styles.ordersText}>Reminders</Text></Pressable></View>}
+    {!isAuthenticated?<View style={styles.state}><Text style={styles.icon}>🎟</Text><Text style={styles.cardTitle}>Sign in to see your tickets</Text><Text style={styles.cardCopy}>Use the same OutNow account you used when purchasing.</Text><Pressable style={styles.primary} onPress={()=>router.push('/login')}><Text style={styles.primaryText}>Sign in</Text></Pressable><Pressable style={styles.secondary} onPress={()=>router.push('/signup')}><Text style={styles.secondaryText}>Create account</Text></Pressable></View>:loading&&accountTickets.length===0?<View style={styles.state}><ActivityIndicator size="large" color="#7c3aed"/></View>:error&&accountTickets.length===0?<View style={styles.state}><Text style={styles.cardTitle}>Couldn't load tickets</Text><Text style={styles.cardCopy}>{error}</Text><Pressable style={styles.primary} onPress={()=>void loadTickets()}><Text style={styles.primaryText}>Try again</Text></Pressable></View>:accountTickets.length===0?<View style={styles.state}><Text style={styles.icon}>🎟</Text><Text style={styles.cardTitle}>No tickets yet</Text><Text style={styles.cardCopy}>Confirmed purchases and free tickets will appear here automatically.</Text><Pressable style={styles.primary} onPress={()=>router.push('/(tabs)/explore')}><Text style={styles.primaryText}>Explore events</Text></Pressable></View>:<>
       {!!error&&!offline&&<View style={styles.inlineError}><Text style={styles.inlineErrorText}>{error}</Text></View>}
       <View style={styles.filters}>{(['UPCOMING','ALL','PAST'] as const).map(item=><Pressable key={item} onPress={()=>setFilter(item)} style={[styles.filter,filter===item&&styles.filterActive]}><Text style={[styles.filterText,filter===item&&styles.filterTextActive]}>{item==='UPCOMING'?'Upcoming':item==='PAST'?'Past':'All'}</Text></Pressable>)}</View>
-      {visible.length===0?<View style={styles.state}><Text style={styles.cardTitle}>No {filter.toLowerCase()} tickets</Text><Text style={styles.cardCopy}>Try another filter or browse upcoming events.</Text></View>:<View style={styles.list}>{visible.map(ticket=>{const active=isActiveStatus(ticket.status);return <Pressable key={ticket.id} style={styles.card} onPress={()=>router.push({pathname:'/ticket/[id]',params:{id:ticket.id}})}><Image source={{uri:imageUrl(ticket.event.image)}} style={styles.image} contentFit="cover"/><View style={styles.body}><View style={styles.row}><Text style={styles.type}>{ticket.ticketType.name}</Text><View style={[styles.badge,active&&styles.validBadge]}><Text style={[styles.badgeText,active&&styles.validText]}>{statusLabel(ticket.status)}</Text></View></View><Text style={styles.eventTitle}>{ticket.event.title}</Text><Text style={styles.meta}>{dateLabel(ticket.event.date)}</Text><Text style={styles.meta}>{ticket.event.venue} · {ticket.event.location}</Text><View style={styles.bottom}><View><Text style={styles.ticketNo}>{ticket.ticketNumber}</Text><Text style={styles.orderNo}>Order {ticket.order.orderNumber}</Text></View><Text style={styles.open}>Open ticket ›</Text></View></View></Pressable>})}</View>}
+      {visible.length===0?<View style={styles.state}><Text style={styles.cardTitle}>No {filter.toLowerCase()} tickets</Text><Text style={styles.cardCopy}>Try another filter or browse upcoming events.</Text></View>:<View style={styles.list}>{visible.map(ticket=>{const active=passIsUsable(ticket);return <Pressable key={ticket.id} style={styles.card} onPress={()=>router.push({pathname:'/ticket/[id]',params:{id:ticket.id}})}><Image source={{uri:imageUrl(ticket.event.image)}} style={styles.image} contentFit="cover"/><View style={styles.body}><View style={styles.row}><Text style={styles.type}>{ticket.ticketType.name}</Text><View style={[styles.badge,active&&styles.validBadge]}><Text style={[styles.badgeText,active&&styles.validText]}>{statusLabel(ticket.status)}</Text></View></View><Text style={styles.eventTitle}>{ticket.event.title}</Text><Text style={styles.meta}>{dateLabel(ticket.event.date)}</Text><Text style={styles.meta}>{ticket.event.venue} · {ticket.event.location}</Text><View style={styles.bottom}><View><Text style={styles.ticketNo}>{ticket.ticketNumber}</Text><Text style={styles.orderNo}>Order {ticket.order.orderNumber}</Text></View><Text style={styles.open}>Open ticket ›</Text></View></View></Pressable>})}</View>}
     </>}
     <View style={{height:120}}/>
   </ScrollView></SafeAreaView></View>;

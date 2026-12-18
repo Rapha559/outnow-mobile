@@ -3,6 +3,9 @@ import * as SecureStore from 'expo-secure-store';
 const INDEX_KEY = 'outnow.offline-tickets.index';
 const CHUNK_SIZE = 1800;
 
+let pending:Promise<unknown>=Promise.resolve();
+function serial<T>(operation:()=>Promise<T>):Promise<T>{const next=pending.then(operation,operation);pending=next.catch(()=>undefined);return next;}
+
 type CacheIndex = Record<string, { chunks: number; savedAt: string }>;
 
 function safeKey(key: string) {
@@ -22,7 +25,7 @@ async function writeIndex(index: CacheIndex) {
   await SecureStore.setItemAsync(INDEX_KEY, JSON.stringify(index));
 }
 
-export async function writeOfflineValue<T>(key: string, value: T) {
+async function writeOfflineValueInternal<T>(key: string, value: T) {
   const storageKey = safeKey(key);
   const serialized = JSON.stringify(value);
   const chunks: string[] = [];
@@ -38,7 +41,7 @@ export async function writeOfflineValue<T>(key: string, value: T) {
   await writeIndex(index);
 }
 
-export async function readOfflineValue<T>(key: string): Promise<{ value: T; savedAt: string } | null> {
+async function readOfflineValueInternal<T>(key: string): Promise<{ value: T; savedAt: string } | null> {
   const storageKey = safeKey(key);
   const index = await readIndex();
   const meta = index[storageKey];
@@ -52,7 +55,7 @@ export async function readOfflineValue<T>(key: string): Promise<{ value: T; save
   }
 }
 
-export async function removeOfflineValue(key: string) {
+async function removeOfflineValueInternal(key: string) {
   const storageKey = safeKey(key);
   const index = await readIndex();
   const meta = index[storageKey];
@@ -61,6 +64,19 @@ export async function removeOfflineValue(key: string) {
   await writeIndex(index);
 }
 
+export function writeOfflineValue<T>(key:string,value:T){return serial(()=>writeOfflineValueInternal(key,value));}
+export function readOfflineValue<T>(key:string){return serial(()=>readOfflineValueInternal<T>(key));}
+export function removeOfflineValue(key:string){return serial(()=>removeOfflineValueInternal(key));}
+export function invalidateOfflineTicketDetails(accountId:string,validIds:string[]){
+  const prefix=safeKey(`outnow.ticket.${accountId}.`);
+  const allowed=new Set(validIds.map(id=>safeKey(`outnow.ticket.${accountId}.${id}`)));
+  return serial(async()=>{const index=await readIndex();for(const key of Object.keys(index))if(key.startsWith(prefix)&&!allowed.has(key))await removeOfflineValueInternal(key);});
+}
+export function clearAccountOfflineTickets(accountId:string){
+  const prefix=safeKey(`outnow.ticket.${accountId}.`);
+  const list=safeKey(`outnow.tickets.${accountId}`);
+  return serial(async()=>{const index=await readIndex();for(const key of Object.keys(index))if(key===list||key.startsWith(prefix))await removeOfflineValueInternal(key);});
+}
 export const offlineTicketKeys = {
   list: (accountId: string) => `outnow.tickets.${accountId}`,
   detail: (accountId: string, ticketId: string) => `outnow.ticket.${accountId}.${ticketId}`,

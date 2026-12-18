@@ -134,7 +134,7 @@ export default function StaffHomeScreen() {
                   <Text style={[styles.organiser, { color: colors.sub }]}>{assignment.event.organiser}</Text>
                   <Text style={[styles.meta, { color: colors.sub }]}>{eventDate(assignment.event.date)}</Text>
                   <Text style={[styles.meta, { color: colors.sub }]}>{assignment.event.venue} · {assignment.event.location}</Text>
-                  {assignment.permissions.checkIn&&<Pressable style={[styles.openScanner, { backgroundColor: dark ? '#24143d' : '#f5f3ff' }]} onPress={() => router.push({ pathname: '/promoter/scanner', params: { eventId: assignment.event.id, staff: '1' } })}><Text style={styles.openScannerText}>Open scanner →</Text></Pressable>}
+                  {assignment.permissions.checkIn&&<Pressable style={[styles.openScanner, { backgroundColor: dark ? '#24143d' : '#f5f3ff' }]} onPress={() => router.push({ pathname: '/staff/scanner', params: { eventId: assignment.event.id, staff: '1' } })}><Text style={styles.openScannerText}>Open scanner →</Text></Pressable>}
                   {assignment.permissions.sellTickets&&<Pressable style={styles.boxOffice} onPress={() => router.push({ pathname: '/promoter/box-office', params: { eventId: assignment.event.id } })}><Text style={styles.boxOfficeText}>Open Box Office →</Text></Pressable>}
                 </View>
               ))}
