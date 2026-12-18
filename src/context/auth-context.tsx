@@ -4,6 +4,7 @@ import { createContext, ReactNode, useContext, useEffect, useMemo, useState } fr
 import { Alert } from 'react-native';
 
 import { ApiRequestError, apiRequest, setUnauthorizedHandler } from '@/lib/api';
+import { clearAccountOfflineTickets } from '@/lib/offline-ticket-cache';
 import { registerRemotePush, unregisterRemotePush } from '@/lib/push-notifications';
 
 const SESSION_KEY = 'outnow_user_session';
@@ -52,8 +53,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   async function clearLocalSession() {
+    const previous=await readCachedUser();
     setSessionToken(null);
     setUser(null);
+    if(previous?.id)await clearAccountOfflineTickets(previous.id).catch(()=>undefined);
     await Promise.all([
       SecureStore.deleteItemAsync(SESSION_KEY),
       SecureStore.deleteItemAsync(USER_KEY),
@@ -95,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await cacheUser(data.user);
         void registerRemotePush(token).catch(() => undefined);
       } catch (error) {
-        if (error instanceof ApiRequestError && error.status === 401) {
+        if (error instanceof ApiRequestError && [401,403,404].includes(error.status)) {
           if (active) {
             await clearLocalSession();
           }

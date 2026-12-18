@@ -17,6 +17,10 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-package-lock --ignore-scripts
+      - name: Mobile parity regression tests
+        run: node --experimental-strip-types --test tests/mobile-parity.test.mjs
+      - name: Lint changed source files
+        run: npx eslint src/lib/recorded-money.ts src/lib/share-ticket-pdf.ts src/app/forgot-password.tsx src/app/help.tsx src/app/promoter/reviews.tsx src/app/promoter/_layout.tsx src/app/staff/scanner.tsx
       - name: TypeScript
         id: typescript
         shell: bash

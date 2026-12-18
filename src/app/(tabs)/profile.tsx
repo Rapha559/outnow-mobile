@@ -1,4 +1,3 @@
-import * as WebBrowser from 'expo-web-browser';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,13 +13,13 @@ type PromoterRoute =
   | '/promoter/attendees'
   | '/promoter/payouts'
   | '/promoter/create-event'
-  | '/promoter/analytics';
+  | '/promoter/analytics'
+  | '/promoter/reviews';
 
 type PromoterItem = { label: string; subtitle: string; route: PromoterRoute };
 type SocialStats = { success: true; followers: number; following: number };
 type NotificationSummary = { success: true; unreadCount: number };
 
-const SITE = 'https://www.outnowtickets.com';
 
 export default function ProfileScreen() {
   const { user, loading, isAuthenticated, signOut, sessionToken } = useAuth();
@@ -80,6 +79,7 @@ export default function ProfileScreen() {
   const promoterMenu: PromoterItem[] = useMemo(
     () => [
       { label: 'Dashboard', subtitle: 'Overview of events, sales and balances', route: '/promoter/dashboard' },
+      { label: 'Event reviews', subtitle: 'Feedback, moderation status and reputation', route: '/promoter/reviews' },
       { label: 'Analytics', subtitle: 'Views, followers and conversion', route: '/promoter/analytics' },
       { label: 'Events', subtitle: 'Create, edit and manage events', route: '/promoter/events' },
       { label: 'Orders', subtitle: 'Customer purchases and payments', route: '/promoter/orders' },
@@ -151,6 +151,7 @@ export default function ProfileScreen() {
                 </View>
                 <Text style={styles.sectionEyebrow}>MANAGE</Text>
                 <View style={styles.menu}>
+                  <MenuRow icon="?" label="Help & support" subtitle="Organiser and payment help" onPress={() => router.push('/help')} />
                   {promoterMenu.map((item) => (
                     <MenuRow key={item.label} icon="›" label={item.label} subtitle={item.subtitle} onPress={() => router.push(item.route)} />
                   ))}
@@ -173,7 +174,7 @@ export default function ProfileScreen() {
                 <View style={styles.menu}>
                   <MenuRow icon="⇄" label="Following & transfers" subtitle="Organisers you follow and ticket activity" onPress={() => router.push('/customer/activity')} />
                   <MenuRow icon="▣" label="Orders & refunds" subtitle="Purchase history and refund progress" onPress={() => router.push('/customer/orders')} />
-                  <MenuRow icon="?" label="Help & support" subtitle="Get help from the OutNow support centre" onPress={() => void WebBrowser.openBrowserAsync(`${SITE}/help`)} />
+                  <MenuRow icon="?" label="Help & support" subtitle="Get help from the OutNow support centre" onPress={() => router.push('/help')} />
                 </View>
                 <Pressable style={({ pressed }) => [styles.signOut, pressed && styles.pressed]} onPress={() => void signOut()}>
                   <Text style={styles.signOutText}>Sign out</Text>
@@ -217,7 +218,7 @@ function GuestProfile() {
         <Pressable style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={() => router.push('/signup')}>
           <Text style={styles.secondaryText}>Create account</Text>
         </Pressable>
-        <Text style={styles.authHint}>Google and Apple sign-in are available on the next screen.</Text>
+        <Text style={styles.authHint}>Google and Apple sign-in are available on the next screen.</Text><MenuRow icon="?" label="Help & support" subtitle="Find answers and contact OutNow" onPress={()=>router.push("/help")}/>
       </View>
     </>
   );
