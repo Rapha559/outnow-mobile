@@ -187,13 +187,13 @@ export default function PromoterPayoutsScreen(){
         <Text style={styles.instantNotice}>Country-specific Stripe settlement, payout eligibility and seller tax must be verified separately. No live transfers are enabled here.</Text>
       </View>}
       {canApplyForGbpEarlyPayout&&<View style={styles.earlyPayoutCard}>
-        <Text style={styles.earlyPayoutEyebrow}>EARLY PAYOUT ELIGIBILITY</Text>
-        <Text style={styles.earlyPayoutTitle}>Need help funding your next event?</Text>
-        <Text style={styles.earlyPayoutCopy}>Apply for a seven-step eligibility review. OutNow checks your identity, venue, contracts, business details and financial risk before considering any advance.</Text>
-        <Text style={styles.earlyPayoutNotice}>Applications only — no funds released.</Text>
+        <Text style={styles.earlyPayoutEyebrow}>GBP EARLY PAYOUT</Text>
+        <Text style={styles.earlyPayoutTitle}>Early payout applications & tracking</Text>
+        <Text style={styles.earlyPayoutCopy}>Apply for an advance of up to 50% of eligible event earnings, sign your funding agreement, and follow transfer and recovery status.</Text>
+        <Text style={styles.earlyPayoutNotice}>Submitting an application does not trigger a transfer. Funding requires separate OutNow authorisation.</Text>
         <Pressable accessibilityRole="button" style={styles.earlyPayoutButton}
           onPress={() => router.push('/promoter/early-payout' as never)}>
-          <Text style={styles.earlyPayoutButtonText}>Apply for early payout review →</Text>
+          <Text style={styles.earlyPayoutButtonText}>Apply or track early payouts →</Text>
         </Pressable>
       </View>}
       <PromoterIdentityCard />

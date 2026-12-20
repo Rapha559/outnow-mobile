@@ -18,9 +18,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
       - name: Mobile parity regression tests
-        run: node --experimental-strip-types --test tests/mobile-parity.test.mjs
+        run: node --experimental-strip-types --test tests/mobile-parity.test.mjs tests/early-payout-tracking.test.mjs
       - name: Lint changed source files
-        run: npx eslint 'src/lib/recorded-money.ts' 'src/app/customer/orders.tsx' 'src/app/event/[id].tsx' 'src/lib/share-ticket-pdf.ts' 'src/app/ticket/[id].tsx' 'src/app/promoter/reviews.tsx' 'src/app/promoter/dashboard.tsx' 'src/app/(tabs)/profile.tsx' 'src/app/login.tsx' 'src/app/help.tsx' 'src/app/promoter/_layout.tsx' 'src/components/event-ticket-scanner.tsx' 'src/app/promoter/scanner.tsx' 'src/app/staff/scanner.tsx' 'src/app/staff/index.tsx' 'src/app/_layout.tsx' 'src/lib/offline-ticket-cache.ts' 'src/app/(tabs)/tickets.tsx' 'src/context/auth-context.tsx' 'src/app/forgot-password.tsx'
+        run: npx eslint 'src/lib/early-payout-tracking.ts' 'src/app/promoter/early-payout.tsx' 'src/app/promoter/payouts.tsx' 'src/lib/recorded-money.ts' 'src/app/customer/orders.tsx' 'src/app/event/[id].tsx' 'src/lib/share-ticket-pdf.ts' 'src/app/ticket/[id].tsx' 'src/app/promoter/reviews.tsx' 'src/app/promoter/dashboard.tsx' 'src/app/(tabs)/profile.tsx' 'src/app/login.tsx' 'src/app/help.tsx' 'src/app/promoter/_layout.tsx' 'src/components/event-ticket-scanner.tsx' 'src/app/promoter/scanner.tsx' 'src/app/staff/scanner.tsx' 'src/app/staff/index.tsx' 'src/app/_layout.tsx' 'src/lib/offline-ticket-cache.ts' 'src/app/(tabs)/tickets.tsx' 'src/context/auth-context.tsx' 'src/app/forgot-password.tsx'
       - name: TypeScript
         id: typescript
         shell: bash
