@@ -1,27 +1,17 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { File as ExpoFile } from 'expo-file-system';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet,
+  ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet,
   Text, TextInput, View, useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
 import { API_BASE, apiRequest, ApiRequestError } from '@/lib/api';
+import { agreementConsentKey, applicationTermsAccepted, currentApplicationTerms, earlyPayoutTracking, type ApplicationTerms } from '@/lib/early-payout-tracking';
 
 type EarlyPayoutCapacity = { tier: string; tierPercent: number; maxPercent: number; eligibleNet: number; committed: number; standardRemaining: number; absoluteRemaining: number; blocked: boolean; message: string | null };
-const GBP_TERMS_VERSION = 'gbp-early-payout-application-v2-one-allocation-2026-12';
-const GBP_TERMS = [
-  ['1. Who may apply', 'UK-based OutNow promoters may apply for an approved upcoming GBP event. Applications do not guarantee eligibility or payment.'],
-  ['2. Amount and limits', 'Promoters choose their request, subject to eligible net event earnings, their standard tier (0%, 20%, 30%, 40% or 50%) or approved documented exception, and an absolute 50% event limit.'],
-  ['3. Genuine evidence', 'Provide accurate venue, performer and business evidence. False, misleading or altered documents can result in rejection. Fictional test documents are not genuine verification.'],
-  ['4. Verification', 'Identity, Stripe account readiness, outstanding disputes, refunds, cancellation and financial exposure are reviewed. OutNow may request additional information, approve less or reject.'],
-  ['5. No automatic funding', 'This is an application review, not a binding funding agreement. Separate signed terms and written disbursement authorisation are required. Transfers are currently disabled.'],
-  ['6. Recovery', 'If any early advance is separately agreed and paid, recovery, refunds and shortfalls will be governed by that later signed funding agreement, not this application.'],
-  ['7. Repeat requests', 'Only one approved early-payout allocation is permitted per event, no higher than 50% of eligible earnings or the approved tier/exception. After approval, additional ticket sales or recovered advances do not allow another request. A rejected application with no prior approval or funding may be resubmitted.'],
-  ['8. Privacy and records', 'OutNow retains application evidence, acceptance timestamp and version for authorised review and audit under applicable privacy requirements.'],
-] as const;
 
 type EventOption = { id: string; title: string; venue: string; date: string; earlyPayout: EarlyPayoutCapacity };
 type Check = { key: string; label: string; done: boolean; status: string; note: string | null };
@@ -34,7 +24,7 @@ const EVIDENCE_TYPES = [
 type EvidenceCategory = typeof EVIDENCE_TYPES[number]['category'];
 type RecoveryEntry = { id: string; kind: string; amount: number; reference: string; createdAt: string };
 type FundingAgreement = {
-  signed: boolean; version: string; text: string; amount: number;
+  signed: boolean; version: string; text: string; amount: number; documentHash?: string;
   signedAt: string | null; signerName: string | null; administrativelyClearedAt: string | null;
 };
 type Application = {
@@ -55,11 +45,13 @@ type EarlyPayoutResponse = {
   success: true;
   events: EventOption[];
   applications: Application[];
-  transfersEnabled: false;
+  termsVersion?: string;
+  terms?: { heading: string; body: string }[];
+  ownerLiveFundingAvailable?: boolean;
 };
 
 function formatMoney(value: number) {
-  return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(value || 0);
+  return Number.isFinite(value) ? new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(value) : 'Not available';
 }
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-GB', {
@@ -80,20 +72,28 @@ export default function PromoterEarlyPayoutScreen() {
   const [evidence, setEvidence] = useState<Partial<Record<EvidenceCategory, { uri: string; name: string; mimeType: string; size: number }>>>({});
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);
-  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [terms, setTerms] = useState<ApplicationTerms | null>(null);
+  const [acceptedTermsVersion, setAcceptedTermsVersion] = useState<string | null>(null);
+  const termsAccepted = applicationTermsAccepted(terms, acceptedTermsVersion);
+  const [ownerLiveAvailable, setOwnerLiveAvailable] = useState<boolean | null>(null);
+  const [lastChecked, setLastChecked] = useState<Date | null>(null);
+  const [statusStale, setStatusStale] = useState(false);
   const [oneAllocationAccepted, setOneAllocationAccepted] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
-  const [agreementAccepted, setAgreementAccepted] = useState<Record<string, boolean>>({});
+  const [agreementAccepted, setAgreementAccepted] = useState<Record<string, string | null>>({});
   const [signerNames, setSignerNames] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const mutationPending = useRef(false);
+  const loadSequence = useRef(0);
   const [error, setError] = useState('');
   const [gbpOnlyBlocked, setGbpOnlyBlocked] = useState(false);
   const [message, setMessage] = useState('');
 
   const load = useCallback(async (refresh = false) => {
+    const request = ++loadSequence.current;
     if (!sessionToken || user?.role !== 'PROMOTER') {
       setLoading(false);
       return;
@@ -105,10 +105,17 @@ export default function PromoterEarlyPayoutScreen() {
       const result = await apiRequest<EarlyPayoutResponse>(
         '/api/mobile/promoter/early-payout', {}, sessionToken,
       );
+      if (request !== loadSequence.current) return;
+      setTerms(currentApplicationTerms(result));
+      setOwnerLiveAvailable(typeof result.ownerLiveFundingAvailable === 'boolean' ? result.ownerLiveFundingAvailable : null);
+      setLastChecked(new Date());
+      setStatusStale(false);
       setEvents(result.events || []);
       setApplications(result.applications || []);
       setGbpOnlyBlocked(false);
     } catch (reason) {
+      if (request !== loadSequence.current) return;
+      setStatusStale(true);
       if (reason instanceof ApiRequestError && reason.status === 403 && (reason.data as { code?: string } | null)?.code === 'GBP_ONLY') {
         setGbpOnlyBlocked(true);
         setEvents([]);
@@ -116,12 +123,20 @@ export default function PromoterEarlyPayoutScreen() {
       }
       setError(reason instanceof Error ? reason.message : 'Unable to load applications.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === loadSequence.current) { setLoading(false); setRefreshing(false); }
     }
   }, [sessionToken, user?.role]);
 
-  useEffect(() => { void load(); }, [load]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void load(true); });
+    return () => { subscription.remove(); ++loadSequence.current; };
+  }, [load]));
+  useEffect(() => {
+    setEvents([]); setApplications([]); setTerms(null); setLastChecked(null); setOwnerLiveAvailable(null);
+    setAcceptedTermsVersion(null); setAgreementAccepted({}); setSignerNames({}); setEvidence({});
+    setEventId(''); setAmount(''); setPurpose(''); setAccepted(false); setOneAllocationAccepted(false);
+  }, [sessionToken]);
 
   const selectedEvent = events.find(event => event.id === eventId);
   const validAmount = /^\d+(?:\.\d{1,2})?$/.test(amount.trim()) &&
@@ -131,7 +146,7 @@ export default function PromoterEarlyPayoutScreen() {
   const canSubmit = !!sessionToken && !!eventId && validAmount &&
     purpose.trim().length >= 15 && purpose.trim().length <= 1000 &&
     EVIDENCE_TYPES.every(kind => !!evidence[kind.category]) &&
-    accepted && termsAccepted && oneAllocationAccepted && !saving;
+    accepted && termsAccepted && oneAllocationAccepted && !saving && !statusStale && !refreshing;
 
   async function chooseDocument(category: EvidenceCategory) {
     try {
@@ -185,8 +200,9 @@ export default function PromoterEarlyPayoutScreen() {
   }
 
   async function signFundingAgreement(app: Application) {
-    if (!sessionToken || !app.fundingAgreement || app.fundingAgreement.signed ||
-        !agreementAccepted[app.id] || (signerNames[app.id] || '').trim().length < 3 || saving) return;
+    const key = agreementConsentKey(app.id, app.fundingAgreement);
+    if (!sessionToken || !key || agreementAccepted[app.id] !== key ||
+        (signerNames[app.id] || '').trim().length < 3 || saving || statusStale || refreshing || app.isFrozen) return;
     Alert.alert('Sign funding agreement?', 'This records your electronic agreement only. No money is transferred or authorised.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign agreement', onPress: () => void performSignFundingAgreement(app) },
@@ -194,7 +210,10 @@ export default function PromoterEarlyPayoutScreen() {
   }
 
   async function performSignFundingAgreement(app: Application) {
-    if (!sessionToken || !app.fundingAgreement || !agreementAccepted[app.id] || saving) return;
+    const key = agreementConsentKey(app.id, app.fundingAgreement);
+    if (!sessionToken || !app.fundingAgreement || !key || agreementAccepted[app.id] !== key ||
+        (signerNames[app.id] || '').trim().length < 3 || saving || mutationPending.current || statusStale || refreshing || app.isFrozen) return;
+    mutationPending.current = true;
     try {
       setSaving(true); setError(''); setMessage('');
       const result = await apiRequest<{ success: true; message: string }>(
@@ -202,15 +221,18 @@ export default function PromoterEarlyPayoutScreen() {
         { method: 'POST', body: JSON.stringify({
           applicationId: app.id, signerName: (signerNames[app.id] || '').trim(),
           accepted: true, version: app.fundingAgreement.version,
+          agreementBindingVersion: 1, expectedDocumentHash: app.fundingAgreement.documentHash,
           declaration: 'I am authorised to act for the promoter, I have read the entire funding agreement, and I agree electronically to its stated conditions for this application.',
         }) }, sessionToken,
       );
-      setAgreementAccepted(old => ({ ...old, [app.id]: false }));
+      setAgreementAccepted(old => ({ ...old, [app.id]: null }));
       setMessage(result.message || 'Agreement signed. Funding is still subject to admin verification.');
       await load(true);
     } catch (reason) {
+      setAgreementAccepted(old => ({ ...old, [app.id]: null }));
+      await load(true);
       setError(reason instanceof Error ? reason.message : 'Unable to sign agreement.');
-    } finally { setSaving(false); }
+    } finally { mutationPending.current = false; setSaving(false); }
   }
 
   async function submit() {
@@ -226,7 +248,8 @@ export default function PromoterEarlyPayoutScreen() {
   }
 
   async function performSubmit() {
-    if (!sessionToken || !canSubmit) return;
+    if (!sessionToken || !canSubmit || !terms || mutationPending.current) return;
+    mutationPending.current = true;
     try {
       setSaving(true);
       setError('');
@@ -237,7 +260,7 @@ export default function PromoterEarlyPayoutScreen() {
           method: 'POST',
           body: JSON.stringify({
             eventId, amount: Number(amount), purpose: purpose.trim(),
-            acceptAgreement: accepted, acceptTerms: termsAccepted, acceptOneAllocationRule: oneAllocationAccepted, termsVersion: GBP_TERMS_VERSION,
+            acceptAgreement: accepted, acceptTerms: termsAccepted, acceptOneAllocationRule: oneAllocationAccepted, termsVersion: terms.version,
           }),
         },
         sessionToken,
@@ -253,22 +276,22 @@ export default function PromoterEarlyPayoutScreen() {
           failures.push(kind.label + ': ' + (reason instanceof Error ? reason.message : 'Upload failed'));
         }
       }
-      if (failures.length) {
-        setError('Application created, but some documents failed to upload. Retry them in Your applications: ' + failures.join('; '));
-      } else {
-        setMessage('Application and all three documents submitted for admin review.');
-      }
       setEvidence({});
       setEventId('');
       setAmount('');
       setPurpose('');
       setAccepted(false);
-      setTermsAccepted(false);
+      setAcceptedTermsVersion(null);
       setOneAllocationAccepted(false);
+      setExpandedId(result.id);
       await load(true);
+      if (failures.length) {
+        setError('Application created, but some documents failed to upload. Retry them in Your applications: ' + failures.join('; '));
+      } else { setMessage('Application and all three documents submitted for admin review.'); }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not submit application.');
     } finally {
+      mutationPending.current = false;
       setSaving(false);
     }
   }
@@ -312,9 +335,13 @@ export default function PromoterEarlyPayoutScreen() {
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={dark ? "#b895fa" : "#7c3aed"} />}>
-        <Text style={styles.eyebrow}>OUTNOW PROMOTER PORTAL</Text>
-        <Text style={styles.title}>Early payout applications</Text>
-        <Text style={styles.description}>Apply for eligibility review before your event. OutNow will check seven mandatory requirements and financial exposure. This feature does not send money.</Text>
+        <Text style={styles.title}>GBP early payout</Text>
+        <Text style={styles.description}>Apply for an advance of up to 50% of eligible event earnings, sign your separate funding agreement and track its progress. Only OutNow can authorise a transfer.</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>{ownerLiveAvailable === true ? 'Owner-authorised live funding' : 'Funding availability'}</Text>
+          <Text style={styles.muted}>{ownerLiveAvailable === true ? 'Live GBP processing is configured. Every advance still requires eligible earnings, signed terms, risk checks and explicit Owner authorisation.' : 'Application review remains available. Live funding availability is confirmed by OutNow during review.'}</Text>
+          <Text style={styles.help}>{statusStale ? 'Refresh failed — showing previously retrieved records. Refresh before submitting or signing.' : lastChecked ? 'Last checked: ' + lastChecked.toLocaleString('en-GB') : 'Checking current funding status…'}</Text>
+        </View>
 
         {!!error && <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View>}
         {!!message && <View style={styles.successBox}><Text style={styles.successText}>{message}</Text></View>}
@@ -387,15 +414,16 @@ export default function PromoterEarlyPayoutScreen() {
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: showTerms }} onPress={() => setShowTerms(!showTerms)}>
                   <Text style={styles.link}>{showTerms ? 'Hide full terms ↑' : 'Read full terms ↓'}</Text>
                 </Pressable>
-                {showTerms && <View style={{ marginTop: 8, gap: 8 }}>
-                  {GBP_TERMS.map(([heading, body]) => <View key={heading}>
+                {!terms && <Text style={styles.help}>Current terms could not be loaded. Refresh to read and accept the exact version.</Text>}
+                {showTerms && terms && <View style={{ marginTop: 8, gap: 8 }}>
+                  {terms.sections.map(({heading, body}) => <View key={heading}>
                     <Text style={styles.checkName}>{heading}</Text>
                     <Text style={styles.muted}>{body}</Text>
                   </View>)}
-                  <Text style={styles.muted}>Version: {GBP_TERMS_VERSION}. Funding requires a separate signed agreement; this form authorises no transfer.</Text>
+                  <Text style={styles.muted}>Version: {terms.version}. Funding requires a separate signed agreement; this form authorises no transfer.</Text>
                 </View>}
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: termsAccepted }}
-                  style={styles.agreement} onPress={() => setTermsAccepted(!termsAccepted)}>
+                  style={styles.agreement} disabled={!terms} onPress={() => setAcceptedTermsVersion(termsAccepted ? null : terms?.version ?? null)}>
                   <Text style={styles.checkbox}>{termsAccepted ? '☑' : '☐'}</Text>
                   <Text style={styles.agreementText}>I have read and agree to the GBP Early Payout Terms & Conditions, including the absolute 50% cap, verification and separate funding authorisation. Required.</Text>
                 </Pressable>
@@ -424,19 +452,21 @@ export default function PromoterEarlyPayoutScreen() {
                 applications.map(app => {
                   const expanded = expandedId === app.id;
                   const completed = app.checks.filter(check => check.done).length;
+                  const tracking = earlyPayoutTracking(app);
+                  const consentKey = agreementConsentKey(app.id, app.fundingAgreement);
+                  const agreementChecked = consentKey !== null && agreementAccepted[app.id] === consentKey;
+                  const canSign = !!consentKey && agreementChecked && !app.isFrozen && !statusStale && !refreshing && !saving && (signerNames[app.id] || '').trim().length >= 3;
                   return <View key={app.id} style={styles.application}>
                     <Pressable onPress={() => setExpandedId(expanded ? null : app.id)} accessibilityRole="button" accessibilityState={{ expanded }}>
                       <Text style={styles.eventName}>{app.eventTitle}</Text>
                       <Text style={styles.money}>{formatMoney(app.amount)}</Text>
                       <Text style={styles.muted}>{app.status.replace(/_/g, ' ')} · {completed}/7 requirements verified</Text>
-                      {!!app.promoterStatus && (
-                        <View style={{ padding: 12, borderRadius: 10, marginTop: 10,
-                          backgroundColor: dark ? '#29213b' : '#f3f0fd', gap: 4 }}>
-                          <Text style={[styles.checkName, { fontSize: 13 }]}>{app.promoterStatus.title}</Text>
-                          <Text style={styles.muted}>{app.promoterStatus.message}</Text>
-                          <Text style={styles.help}>A test transfer is not a real bank payout.</Text>
-                        </View>
-                      )}
+                      <View style={{ padding: 12, borderRadius: 10, marginTop: 10,
+                        backgroundColor: tracking.review ? (dark ? '#3c2b18' : '#fff7ed') : (dark ? '#29213b' : '#f3f0fd'), gap: 4 }}>
+                        <Text style={[styles.checkName, { fontSize: 13 }]}>{tracking.title}</Text>
+                        <Text style={styles.muted}>{tracking.message}</Text>
+                        <Text style={styles.help}>{tracking.note}</Text>
+                      </View>
                       <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, completed / 7 * 100)}%` }]} /></View>
                       <Text style={styles.link}>{expanded ? 'Hide requirements ↑' : 'View requirements ↓'}</Text>
                     </Pressable>
@@ -467,15 +497,17 @@ export default function PromoterEarlyPayoutScreen() {
                       <View style={{ backgroundColor: dark ? '#231b34' : '#f5f3ff', padding: 14, borderRadius: 12, marginTop: 12, gap: 7 }}>
                         <Text style={styles.cardTitle}>Advance funding and recovery</Text>
                         <Text style={styles.muted}>Requested: {formatMoney(app.amount)} · Approved: {app.approvedAmount == null ? 'Pending' : formatMoney(app.approvedAmount)}</Text>
-                        <Text style={styles.muted}>Funding recorded: {formatMoney(app.fundedAmount ?? 0)} · Recovery offsets: {formatMoney(app.totalRecovered ?? 0)}</Text>
-                        <Text style={styles.muted}>Outstanding after offsets: {formatMoney(app.outstandingAmount ?? 0)}</Text>
-                        <Text style={styles.muted}>Funding status: {app.transferStatus?.replace(/_/g, ' ') || 'NOT INITIATED'} · {app.isFrozen ? 'Frozen by admin' : 'Not frozen'}</Text>
-                        {!!app.fundingReadiness && <Text style={styles.muted}>Funding readiness: {app.fundingReadiness.status.replace(/_/g, ' ')}</Text>}
+                        <Text style={styles.muted}>{tracking.recordedLabel}: {formatMoney(app.fundedAmount ?? NaN)}</Text>
+                        <Text style={styles.muted}>{tracking.recoveryLabel}: {formatMoney(app.totalRecovered ?? NaN)}</Text>
+                        <Text style={styles.muted}>{tracking.outstandingLabel}: {formatMoney(app.outstandingAmount ?? NaN)}</Text>
+                        {tracking.mode === 'live' && <Text style={styles.help}>Recorded recovery offsets are applied against eligible event earnings. They do not represent an additional bank payment or a new advance.</Text>}
+                        {!!app.fundingReadiness && <Text style={styles.muted}>Funding readiness: {app.fundingReadiness.status.replace(/_/g, ' ')} · {formatMoney(app.fundingReadiness.amount)}</Text>}
                         {!!app.fundingBatch && <>
-                          <Text style={styles.muted}>Funding batch: {app.fundingBatch.status} · Test sources reconciled: {app.fundingBatch.reconciledSources}/{app.fundingBatch.sourceCount}</Text>
-                          <Text style={styles.muted}>Reserved test allocation not yet transferred: {formatMoney(app.fundingBatch.pendingAllocation)}</Text>
+                          <Text style={styles.checkName}>{tracking.batchLabel}</Text>
+                          <Text style={styles.muted}>Plan amount: {formatMoney(app.fundingBatch.amount)} · {app.fundingBatch.reconciledSources}/{app.fundingBatch.sourceCount} sources reconciled</Text>
+                          <Text style={styles.muted}>Reserved amount awaiting transfer/reconciliation: {formatMoney(app.fundingBatch.pendingAllocation)}</Text>
                         </>}
-                        <Text style={styles.help}>Admin approval and reserved test funding are not actual money paid to you. Early-payout live disbursements remain disabled.</Text>
+                        <Text style={styles.help}>{tracking.note}</Text>
                         {(app.recoveryEntries || []).map(entry => (
                           <Text key={entry.id} style={styles.muted}>
                             {formatDate(entry.createdAt)} · {entry.kind} · {formatMoney(entry.amount)} · {entry.reference}
@@ -501,15 +533,16 @@ export default function PromoterEarlyPayoutScreen() {
                           <TextInput style={styles.input} value={signerNames[app.id] || ''}
                             onChangeText={value => setSignerNames(old => ({ ...old, [app.id]: value }))}
                             autoCapitalize="words" placeholder="Legal name" placeholderTextColor={dark ? "#a49ab4" : "#9ca3af"} maxLength={150}/>
-                          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!agreementAccepted[app.id] }}
-                            style={styles.agreement} onPress={() => setAgreementAccepted(old => ({ ...old, [app.id]: !old[app.id] }))}>
-                            <Text style={styles.checkbox}>{agreementAccepted[app.id] ? '☑' : '☐'}</Text>
+                          {!consentKey && <Text style={styles.help}>Refresh to retrieve the current agreement before signing.</Text>}
+                          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agreementChecked }} disabled={!consentKey || !!app.isFrozen}
+                            style={styles.agreement} onPress={() => setAgreementAccepted(old => ({ ...old, [app.id]: agreementChecked ? null : consentKey }))}>
+                            <Text style={styles.checkbox}>{agreementChecked ? '☑' : '☐'}</Text>
                             <Text style={styles.agreementText}>I am authorised to act for the promoter, I have read the entire funding agreement, and I agree electronically to its stated conditions for this application.</Text>
                           </Pressable>
-                          <Pressable style={[styles.primary, (saving || !agreementAccepted[app.id] || (signerNames[app.id] || '').trim().length < 3) && styles.disabled]}
-                            disabled={saving || !agreementAccepted[app.id] || (signerNames[app.id] || '').trim().length < 3}
+                          <Pressable style={[styles.primary, !canSign && styles.disabled]}
+                            disabled={!canSign} accessibilityRole="button"
                             onPress={() => void signFundingAgreement(app)}>
-                            <Text style={styles.primaryText}>Sign separate funding agreement — NO TRANSFER</Text>
+                            <Text style={styles.primaryText}>Sign funding agreement</Text>
                           </Pressable>
                         </>}
                       </View>}
