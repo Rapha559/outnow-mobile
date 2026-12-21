@@ -1,11 +1,12 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, useColorScheme, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
 import { ApiRequestError, apiRequest } from '@/lib/api';
+import { createTicketScanGate } from '@/lib/ticket-scan-gate';
 
 type SeatInfo={section:string;row:string|null;number:string|null;kind:string};
 type ScanResult={success:boolean;outcome?:'VALID'|'ALREADY_USED'|'INVALID';message?:string;error?:string;ticket?:{ticketNumber:string;ticketType:string;eventTitle:string;attendeeName:string;ticketStatus:string;seat?:SeatInfo|null};checkIn?:{checkedInAt?:string|null}};
@@ -18,18 +19,26 @@ export default function PromoterScannerScreen(){
   const dark=useColorScheme()==='dark';
   const colors=useMemo(()=>({bg:dark?'#080b12':'#fff',card:dark?'#11151f':'#fafafa',border:dark?'#252b38':'#e5e7eb',text:dark?'#f9fafb':'#111827',sub:dark?'#9ca3af':'#6b7280',soft:dark?'#171c27':'#f9fafb'}),[dark]);
   const [permission,requestPermission]=useCameraPermissions();const [locked,setLocked]=useState(false);const [working,setWorking]=useState(false);const [result,setResult]=useState<ScanResult|null>(null);const [scanCount,setScanCount]=useState(0);
+  // Native camera callbacks can arrive before React commits setLocked(true).
+  // The synchronous gate is authoritative; state only controls the UI.
+  const scanGate=useRef(createTicketScanGate());
+  const [scanGeneration,setScanGeneration]=useState(0);
 
   async function handleScan({data}:{data:string}){
-    if(locked||working||!eventId||!sessionToken)return;
+    if(!eventId||!sessionToken||!scanGate.current.tryBegin(scanGeneration))return;
     setLocked(true);setWorking(true);setResult(null);
     try{
       const response=await apiRequest<ScanResult>('/api/check-in',{method:'POST',body:JSON.stringify({qrCode:data,eventId})},sessionToken);
       setResult(response);
       if(response.success){Vibration.vibrate(90);setScanCount(count=>count+1);}else Vibration.vibrate([0,80,70,120]);
-    }catch(err){Vibration.vibrate([0,80,70,120]);const payload=err instanceof ApiRequestError&&err.data&&typeof err.data==='object'?err.data as ScanResult:null;setResult(payload?{...payload,success:false}:{success:false,outcome:'INVALID',error:err instanceof Error?err.message:'Unable to check in ticket.'});}finally{setWorking(false);}
+    }catch(err){Vibration.vibrate([0,80,70,120]);const payload=err instanceof ApiRequestError&&err.data&&typeof err.data==='object'?err.data as ScanResult:null;setResult(payload?{...payload,success:false}:{success:false,outcome:'INVALID',error:err instanceof Error?err.message:'Unable to check in ticket.'});}finally{scanGate.current.finish(scanGeneration);setWorking(false);}
   }
 
-  function scanNext(){setResult(null);setLocked(false);}
+  function scanNext(){
+    const next=scanGate.current.rearm(scanGeneration);
+    if(next===null)return;
+    setScanGeneration(next);setResult(null);setLocked(false);
+  }
   function goBackSafely(){if(router.canGoBack()){router.back();return;}router.replace(user?.role==='PROMOTER'?'/promoter/events':'/staff');}
   function seatLabel(seat?:SeatInfo|null){if(!seat)return'';const bits=[seat.section,seat.row?`Row ${seat.row}`:null,seat.number?`Seat ${seat.number}`:null].filter(Boolean);return bits.join(' · ');}
 
