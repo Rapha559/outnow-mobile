@@ -19,6 +19,7 @@ test('receipt is securely stored and checked after sign-out without a session to
 });
 test('privacy preferences and recommendation labels fail closed',()=>{
   assert.match(read('src/app/settings/[section].tsx'),/personalizedRecommendations \?\? false/);
+  assert.match(read('src/app/settings/[section].tsx'),/privacyConsentVersion: 1/);
   assert.match(read('src/app/customer/discovery.tsx'),/personalizedRecommendations \? "Recommended for you" : "Popular events"/);
   assert.match(read('src/app/(tabs)/index.tsx'),/data\.personalizedRecommendations===true/);
 });
