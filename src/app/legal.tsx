@@ -22,7 +22,7 @@ export default function LegalScreen(){
 
       <Card title="Privacy">
         <Text style={styles.body}>OutNow uses account details, ticketing and payment records, app activity and device notification identifiers to provide the service, protect accounts, process purchases, personalise discovery when enabled and communicate important event or account updates.</Text>
-        <Text style={styles.body}>Payment card details are handled by Stripe rather than stored by OutNow. You can control marketing, personalised recommendations, anonymous analytics and notifications from Settings.</Text>
+        <Text style={styles.body}>Payment card details are handled by Stripe rather than stored by OutNow. You can control marketing, personalised recommendations, optional usage analytics and notifications from Settings.</Text>
         <Pressable style={styles.linkButton} onPress={()=>void WebBrowser.openBrowserAsync(`${SITE}/privacy`)}><Text style={styles.linkText}>Read full Privacy Policy ↗</Text></Pressable>
       </Card>
 

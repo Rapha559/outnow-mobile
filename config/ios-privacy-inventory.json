@@ -1,0 +1,421 @@
+{
+  "schemaVersion": 1,
+  "sourceStatus": "DRAFT_SOURCE_REVIEWED_ARCHIVE_UNVERIFIED",
+  "expoSdk": 58,
+  "productionDependencyDigest": "82dbc594bbec01c9c70fa1df350bbe774ddee20243d72c951fd441519f799bbf",
+  "packages": [
+    {
+      "name": "@expo/ui",
+      "requested": "~58.2.1",
+      "locked": "58.2.1"
+    },
+    {
+      "name": "@stripe/stripe-terminal-react-native",
+      "requested": "^0.0.1-beta.33",
+      "locked": "0.0.1-beta.33"
+    },
+    {
+      "name": "expo",
+      "requested": "~58.1.5",
+      "locked": "58.1.5"
+    },
+    {
+      "name": "expo-apple-authentication",
+      "requested": "~58.0.3",
+      "locked": "58.0.3"
+    },
+    {
+      "name": "expo-build-properties",
+      "requested": "~58.0.12",
+      "locked": "58.0.12"
+    },
+    {
+      "name": "expo-camera",
+      "requested": "~58.0.15",
+      "locked": "58.0.15"
+    },
+    {
+      "name": "expo-constants",
+      "requested": "~58.0.13",
+      "locked": "58.0.16"
+    },
+    {
+      "name": "expo-dev-client",
+      "requested": "~58.0.23",
+      "locked": "58.0.23"
+    },
+    {
+      "name": "expo-device",
+      "requested": "~58.0.5",
+      "locked": "58.0.5"
+    },
+    {
+      "name": "expo-file-system",
+      "requested": "~58.0.18",
+      "locked": "58.0.18"
+    },
+    {
+      "name": "expo-font",
+      "requested": "~58.0.10",
+      "locked": "58.0.12"
+    },
+    {
+      "name": "expo-glass-effect",
+      "requested": "~58.0.6",
+      "locked": "58.0.6"
+    },
+    {
+      "name": "expo-image",
+      "requested": "~58.0.19",
+      "locked": "58.0.19"
+    },
+    {
+      "name": "expo-image-picker",
+      "requested": "~58.0.10",
+      "locked": "58.0.10"
+    },
+    {
+      "name": "expo-linking",
+      "requested": "~58.0.18",
+      "locked": "58.0.18"
+    },
+    {
+      "name": "expo-local-authentication",
+      "requested": "~58.0.3",
+      "locked": "58.0.3"
+    },
+    {
+      "name": "expo-location",
+      "requested": "~58.0.24",
+      "locked": "58.0.24"
+    },
+    {
+      "name": "expo-notifications",
+      "requested": "~58.1.12",
+      "locked": "58.1.12"
+    },
+    {
+      "name": "expo-router",
+      "requested": "~58.1.2",
+      "locked": "58.1.2"
+    },
+    {
+      "name": "expo-secure-store",
+      "requested": "~58.0.4",
+      "locked": "58.0.4"
+    },
+    {
+      "name": "expo-sharing",
+      "requested": "~58.0.25",
+      "locked": "58.0.25"
+    },
+    {
+      "name": "expo-splash-screen",
+      "requested": "~58.0.16",
+      "locked": "58.0.16"
+    },
+    {
+      "name": "expo-status-bar",
+      "requested": "~58.0.5",
+      "locked": "58.0.6"
+    },
+    {
+      "name": "expo-symbols",
+      "requested": "~58.0.5",
+      "locked": "58.0.5"
+    },
+    {
+      "name": "expo-system-ui",
+      "requested": "~58.0.7",
+      "locked": "58.0.7"
+    },
+    {
+      "name": "expo-updates",
+      "requested": "~58.0.25",
+      "locked": "58.0.25"
+    },
+    {
+      "name": "expo-web-browser",
+      "requested": "~58.1.0",
+      "locked": "58.1.0"
+    },
+    {
+      "name": "react",
+      "requested": "19.3.0",
+      "locked": "19.3.0"
+    },
+    {
+      "name": "react-dom",
+      "requested": "19.3.0",
+      "locked": "19.3.0"
+    },
+    {
+      "name": "react-native",
+      "requested": "0.88.2",
+      "locked": "0.88.2"
+    },
+    {
+      "name": "react-native-gesture-handler",
+      "requested": "~3.3.0",
+      "locked": "3.3.0"
+    },
+    {
+      "name": "react-native-reanimated",
+      "requested": "4.7.1",
+      "locked": "4.7.1"
+    },
+    {
+      "name": "react-native-safe-area-context",
+      "requested": "~5.11.1",
+      "locked": "5.11.1"
+    },
+    {
+      "name": "react-native-screens",
+      "requested": "~4.31.0",
+      "locked": "4.31.0"
+    },
+    {
+      "name": "react-native-web",
+      "requested": "~0.21.0",
+      "locked": "0.21.4"
+    },
+    {
+      "name": "react-native-worklets",
+      "requested": "0.13.3",
+      "locked": "0.13.3"
+    }
+  ],
+  "npmManifestEvidence": [
+    {
+      "path": "node_modules/expo-file-system/ios/PrivacyInfo.xcprivacy",
+      "sha256": "33b0e074f273f588a64ba5632909c6a8cf1f16db8e4cd84c6978bd222dfd65bd"
+    },
+    {
+      "path": "node_modules/expo-eas-client/ios/PrivacyInfo.xcprivacy",
+      "sha256": "2b2d8edb71d51c5b1f1ace4cdb28a94baf22fdde9bbf2e2bfc17d187ff7b5f47"
+    },
+    {
+      "path": "node_modules/expo-constants/ios/PrivacyInfo.xcprivacy",
+      "sha256": "2b2d8edb71d51c5b1f1ace4cdb28a94baf22fdde9bbf2e2bfc17d187ff7b5f47"
+    },
+    {
+      "path": "node_modules/expo-device/ios/PrivacyInfo.xcprivacy",
+      "sha256": "d898a8356dc87b7cd2b17921d68a4636d424067b3a75c83b7935fd797719c9cb"
+    },
+    {
+      "path": "node_modules/expo-system-ui/ios/PrivacyInfo.xcprivacy",
+      "sha256": "2b2d8edb71d51c5b1f1ace4cdb28a94baf22fdde9bbf2e2bfc17d187ff7b5f47"
+    },
+    {
+      "path": "node_modules/expo-application/ios/PrivacyInfo.xcprivacy",
+      "sha256": "b48763ffd29cbad815125ae56e1073273e418ae086103fc7dff7efbec1675aaa"
+    },
+    {
+      "path": "node_modules/expo-notifications/ios/PrivacyInfo.xcprivacy",
+      "sha256": "2b2d8edb71d51c5b1f1ace4cdb28a94baf22fdde9bbf2e2bfc17d187ff7b5f47"
+    },
+    {
+      "path": "node_modules/react-native/ReactCommon/cxxreact/PrivacyInfo.xcprivacy",
+      "sha256": "0587d155c56a6f4f0647ebc6b6a0bd026615cd610ee8f209a9786b79a96ad335"
+    },
+    {
+      "path": "node_modules/react-native/ReactCommon/react/timing/PrivacyInfo.xcprivacy",
+      "sha256": "23ddfa062a6d4392e65882d151fdececbd29904a227ad8918c0144ebc777ee61"
+    },
+    {
+      "path": "node_modules/react-native/React/Resources/PrivacyInfo.xcprivacy",
+      "sha256": "7c08969e459621a6ecec043ccdb9012651f185811945f75517c623dae2e11627"
+    },
+    {
+      "path": "node_modules/react-native/third-party-podspecs/boost/PrivacyInfo.xcprivacy",
+      "sha256": "d3559c988dff940d4f758f37a0ba1863208304e33ab0b97c0e3dd5d3762f5f1d"
+    },
+    {
+      "path": "node_modules/react-native/third-party-podspecs/glog/PrivacyInfo.xcprivacy",
+      "sha256": "0587d155c56a6f4f0647ebc6b6a0bd026615cd610ee8f209a9786b79a96ad335"
+    },
+    {
+      "path": "node_modules/react-native/third-party-podspecs/RCT-Folly/PrivacyInfo.xcprivacy",
+      "sha256": "0587d155c56a6f4f0647ebc6b6a0bd026615cd610ee8f209a9786b79a96ad335"
+    }
+  ],
+  "appDataTypes": [
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeName",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Authentication, identity, named orders, organiser/staff and seller details."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailAddress",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+        "NSPrivacyCollectedDataTypePurposeDeveloperAdvertising"
+      ],
+      "reason": "Account, tickets and transactional notifications; opt-in marketing email."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhoneNumber",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Account, attendee/organiser contact and checkout."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhysicalAddress",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Seller address and business identity."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePaymentInfo",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Payment method and payout details including organiser bank account fields; raw card input handled by payment providers."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherFinancialInfo",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Organiser balances, revenue, tax, payouts, refunds and early payout applications."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhotosorVideos",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "User-selected event and profile media uploaded to Cloudinary."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Event descriptions, reviews, moderation reports, profile and event data."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCustomerSupport",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Account and ticket support requests and moderation inquiries."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeUserID",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+        "NSPrivacyCollectedDataTypePurposeAnalytics",
+        "NSPrivacyCollectedDataTypePurposeProductPersonalization"
+      ],
+      "reason": "Account references, social activity, orders, user-linked optional usage analytics and personalisation."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeDeviceID",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Expo push token associated with the signed-in account; no hardware identifier or device-name collection in the new client."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePurchaseHistory",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+        "NSPrivacyCollectedDataTypePurposeAnalytics",
+        "NSPrivacyCollectedDataTypePurposeProductPersonalization"
+      ],
+      "reason": "Tickets, order history and optional usage/personalised discovery signals."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeProductInteraction",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+        "NSPrivacyCollectedDataTypePurposeAnalytics",
+        "NSPrivacyCollectedDataTypePurposeProductPersonalization"
+      ],
+      "reason": "Event views, likes, shares, follows, checkout and optional usage analytics and recommendations."
+    },
+    {
+      "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherDataTypes",
+      "NSPrivacyCollectedDataTypeLinked": true,
+      "NSPrivacyCollectedDataTypeTracking": false,
+      "NSPrivacyCollectedDataTypePurposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "reason": "Seller legal birth date, tax/identity identifiers and security metadata including IP address."
+    }
+  ],
+  "requiredReasonEvidence": [
+    {
+      "category": "NSPrivacyAccessedAPICategoryUserDefaults",
+      "reason": "CA92.1",
+      "evidence": "React Native core, Expo Constants/System UI/Notifications/EAS client app preference manifests."
+    },
+    {
+      "category": "NSPrivacyAccessedAPICategoryFileTimestamp",
+      "reason": "C617.1",
+      "evidence": "React Native core and Expo Application app-container file metadata. Expo FileSystem has its own SDK wrapper reasons; the app does not call disk-capacity APIs."
+    },
+    {
+      "category": "NSPrivacyAccessedAPICategorySystemBootTime",
+      "reason": "35F9.1",
+      "evidence": "React Native core timing and Expo Device manifest."
+    }
+  ],
+  "nativeArtifactReview": [
+    {
+      "component": "React Native 0.88.2 and Hermes/native dependencies (including Boost, RCT-Folly, glog)",
+      "evidence": "JS lock + source privacy manifests; actual Pods/XCFrameworks and signatures unverified.",
+      "status": "SIGNED_ARCHIVE_REQUIRED"
+    },
+    {
+      "component": "Stripe Terminal React Native 0.0.1-beta.33 / StripeTerminal pod ~> 5.8.0",
+      "evidence": "Installed wrapper podspec and app config; vendor framework manifest, signatures, location, device/fraud/payment and diagnostics declarations must be checked in actual archive.",
+      "status": "SIGNED_ARCHIVE_REQUIRED"
+    },
+    {
+      "component": "Expo SDK 58 modules + Expo Updates / push service / SDK transitive pods",
+      "evidence": "Lock and listed npm privacy manifests; native resource inclusion, push/updates identifiers and service disclosure remain to verify.",
+      "status": "SIGNED_ARCHIVE_REQUIRED"
+    },
+    {
+      "component": "Local AppleWallet Expo module",
+      "evidence": "Reviewed Swift URLSession and PassKit presentation; no direct required-reason API or independent collection beyond the app pass request. Verify local module in native archive.",
+      "status": "SIGNED_ARCHIVE_REQUIRED"
+    },
+    {
+      "component": "OutNow hosted checkout, Stripe/Paystack, Cloudinary, Apple/Google sign-in, OutNow API and hosted web surfaces",
+      "evidence": "App-level category candidates based on native source and existing API; processor terms, backend data use/retention and App Store label answers need final verification.",
+      "status": "PROVIDER_REVIEW_REQUIRED"
+    }
+  ]
+}

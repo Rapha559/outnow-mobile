@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import { subscribeBlockMutations } from '@/lib/social-sync';
-import { getUserLocation } from '@/lib/user-location';
+import { useNearbyLocation } from '@/hooks/use-nearby-location';
+import { openDeviceSettings } from '@/lib/device-settings';
 import { useDisplayCurrency, formatEventPrice } from '@/lib/display-currency';
 
 const API_BASE = 'https://www.outnowtickets.com';
@@ -89,8 +90,9 @@ export default function ExploreScreen() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [query, setQuery] = useState('');
   const [locationQuery, setLocationQuery] = useState('');
-  const [detectedLocation, setDetectedLocation] = useState('');
-  const [locationLoading, setLocationLoading] = useState(false);
+  const nearby = useNearbyLocation();
+  const detectedLocation = nearby.location?.label || '';
+  const activeLocation = locationQuery.trim() || detectedLocation;
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [dateFilter, setDateFilter] = useState<DateFilter>('ANY');
   const [sortMode, setSortMode] = useState<SortMode>('SOONEST');
@@ -110,21 +112,6 @@ export default function ExploreScreen() {
   useFocusEffect(useCallback(()=>{void loadEvents();return()=>{generation.current++;};},[loadEvents]));
   useEffect(()=>subscribeBlockMutations(()=>void loadEvents()),[loadEvents]);
 
-  async function loadCurrentLocation(requestPermission = true) {
-    try {
-      setLocationLoading(true);
-      const location = await getUserLocation(requestPermission);
-      if (!location) return;
-      const value = location.city || location.district || location.region || '';
-      setDetectedLocation(location.label);
-      if (value) setLocationQuery((current) => current.trim() ? current : value);
-    } finally {
-      setLocationLoading(false);
-    }
-  }
-
-  useEffect(() => { void loadCurrentLocation(false); }, []);
-
   const categories = useMemo(() => Array.from(new Set(events.map((event) => event.category).filter(Boolean))).sort(), [events]);
 
   const featured = useMemo(() => [...events]
@@ -133,7 +120,7 @@ export default function ExploreScreen() {
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    const locationTerm = locationQuery.trim().toLowerCase();
+    const locationTerm = activeLocation.toLowerCase();
 
     const result = events.filter((event) => {
       const matchesSearch = !term || [event.title, event.category, event.location, event.venue, event.description || '']
@@ -153,12 +140,12 @@ export default function ExploreScreen() {
       const bDate = eventDate(b)?.getTime() || Number.MAX_SAFE_INTEGER;
       return aDate - bDate;
     });
-  }, [events, query, locationQuery, selectedCategory, dateFilter, sortMode]);
+  }, [events, query, activeLocation, selectedCategory, dateFilter, sortMode]);
 
-  const activeFilters = selectedCategory !== 'ALL' || dateFilter !== 'ANY' || !!locationQuery.trim() || sortMode !== 'SOONEST';
+  const activeFilters = selectedCategory !== 'ALL' || dateFilter !== 'ANY' || !!activeLocation || sortMode !== 'SOONEST';
 
   function clearFilters() {
-    setLocationQuery('');
+    setLocationQuery(''); nearby.clear();
     setSelectedCategory('ALL');
     setDateFilter('ANY');
     setSortMode('SOONEST');
@@ -179,12 +166,13 @@ export default function ExploreScreen() {
 
           <View style={styles.locationWrap}>
             <Text style={styles.locationIcon}>⌖</Text>
-            <TextInput value={locationQuery} onChangeText={setLocationQuery} placeholder="City or venue" placeholderTextColor="#9ca3af" style={styles.searchInput} autoCapitalize="words" />
-            <Pressable disabled={locationLoading} style={styles.locationButton} onPress={() => void loadCurrentLocation(true)}>
-              {locationLoading ? <ActivityIndicator size="small" color="#7c3aed" /> : <Text style={styles.locationButtonText}>Near me</Text>}
+            <TextInput value={locationQuery} onChangeText={value=>{nearby.clear();setLocationQuery(value);}} placeholder="City or venue" placeholderTextColor="#9ca3af" style={styles.searchInput} autoCapitalize="words" />
+            <Pressable disabled={nearby.loading} style={styles.locationButton} onPress={() => {setLocationQuery('');void nearby.request();}}>
+              {nearby.loading ? <ActivityIndicator size="small" color="#7c3aed" /> : <Text style={styles.locationButtonText}>Near me</Text>}
             </Pressable>
           </View>
-          {!!detectedLocation && <Text style={styles.locationHint}>Using your current area: {detectedLocation}</Text>}
+          {!!detectedLocation && <Pressable onPress={nearby.clear} accessibilityRole="button"><Text style={styles.locationHint}>Using your current area: {detectedLocation} · Clear</Text></Pressable>}
+          {!!nearby.error && <View><Text style={styles.locationHint}>{nearby.error}</Text><Pressable onPress={()=>void openDeviceSettings()}><Text style={styles.locationButtonText}>Open device settings</Text></Pressable></View>}
 
           {featured.length > 0 && !query && !activeFilters && (
             <View style={styles.featuredSection}>
@@ -232,7 +220,7 @@ export default function ExploreScreen() {
             {([['SOONEST','Soonest'],['TRENDING','Trending'],['PRICE_LOW','Lowest price']] as Array<[SortMode,string]>).map(([value,label]) => <Pressable key={value} style={[styles.sortButton, sortMode === value && styles.sortButtonSelected]} onPress={() => setSortMode(value)}><Text style={[styles.sortText, sortMode === value && styles.sortTextSelected]}>{label}</Text></Pressable>)}
           </View>
 
-          <View style={styles.headingRow}><Text style={styles.heading}>{locationQuery.trim() ? `Events in ${locationQuery.trim()}` : query || activeFilters ? 'Matching events' : 'All upcoming events'}</Text><Text style={styles.count}>{filtered.length}</Text></View>
+          <View style={styles.headingRow}><Text style={styles.heading}>{activeLocation ? `Events in ${activeLocation}` : query || activeFilters ? 'Matching events' : 'All upcoming events'}</Text><Text style={styles.count}>{filtered.length}</Text></View>
 
           {loading ? (
             <View style={styles.stateBox}><ActivityIndicator color="#7c3aed" size="large" /></View>

@@ -19,6 +19,7 @@ const ITEMS: SettingsItem[] = [
   { key: 'business', label: 'Business profile', subtitle: 'Organiser name, description and website', icon: '▥', promoterOnly: true },
   { key: 'notifications', label: 'Notifications', subtitle: 'Push, email, reminders and promoter alerts', icon: '♧' },
   { key: 'event-defaults', label: 'Event defaults', subtitle: 'Refund and UK ticket VAT defaults', icon: '⌘', promoterOnly: true },
+  { key: 'device-permissions', label: 'Device permissions', subtitle: 'Camera, photos, location and notifications', icon: '⊙' },
   { key: 'audience-privacy', label: 'Audience & privacy', subtitle: 'Marketing choices and personalisation', icon: '♙' },
   { key: 'blocked-users', label: 'Blocked users', subtitle: 'Manage people whose public content is hidden', icon: '⊘' },
   { key: 'legal', label: 'Legal, privacy & refunds', subtitle: 'Refund guidance, ticketing terms, privacy and account rights', icon: '§', route: '/legal' },

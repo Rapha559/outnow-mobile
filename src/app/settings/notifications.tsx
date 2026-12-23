@@ -1,11 +1,14 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import { registerRemotePush, unregisterRemotePush } from '@/lib/push-notifications';
+import { readNotificationPermission } from '@/lib/native-notifications';
+import { permissionGuidance, type DevicePermissionState } from '@/lib/native-permission-policy';
+import { openDeviceSettings } from '@/lib/device-settings';
 
 type SettingsResponse = {
   success: true;
@@ -32,6 +35,14 @@ export default function NotificationSettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [devicePermission, setDevicePermission] = useState<DevicePermissionState>('unavailable');
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void readNotificationPermission().then(state => { if (active) setDevicePermission(state); }); };
+    refresh();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
+    return () => { active = false; listener.remove(); };
+  }, []);
 
   const load = useCallback(async () => {
     if (!sessionToken) { setLoading(false); return; }
@@ -61,11 +72,26 @@ export default function NotificationSettingsScreen() {
       setMessage('');
       await apiRequest('/api/mobile/settings', { method: 'PATCH', body: JSON.stringify(prefs) }, sessionToken);
       if (prefs.pushNotifications) {
-        await registerRemotePush(sessionToken,true).catch(() => null);
+        try {
+          const result = await registerRemotePush(sessionToken, true);
+          if (result.state !== 'account-disabled' && result.state !== 'session-changed') setDevicePermission(result.state);
+          if (result.registered) {
+            setMessage(result.state === 'limited' ? 'Preferences saved. This device is registered for quiet notifications.' : 'Preferences saved. This device is registered for push notifications.');
+          } else {
+            setMessage('Account preferences saved.');
+            setError(result.state === 'account-disabled' || result.state === 'session-changed'
+              ? 'This device was not registered. Refresh your account preferences and retry.'
+              : permissionGuidance('Notifications', result.state));
+          }
+        } catch {
+          setMessage('Account preferences saved.');
+          setError('Device registration could not be verified. Save again when connected.');
+        }
       } else {
-        await unregisterRemotePush(sessionToken).catch(() => null);
+        setMessage('Account push notifications are disabled.');
+        try { await unregisterRemotePush(sessionToken); }
+        catch { setError('Device token cleanup could not be verified. Save again when connected.'); }
       }
-      setMessage('Notification preferences updated.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save notification settings.');
     } finally {
@@ -93,6 +119,11 @@ export default function NotificationSettingsScreen() {
     {!!error && <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View>}
     {!!message && <View style={styles.successBox}><Text style={styles.successText}>{message}</Text></View>}
 
+    <Text style={styles.sectionLabel}>DEVICE PERMISSION</Text>
+    <View style={styles.card}><View style={styles.toggleRow}><View style={{flex:1}}>
+      <Text style={styles.toggleTitle}>OS notifications: {devicePermission === 'granted' ? 'Allowed' : devicePermission === 'limited' ? 'Quiet delivery' : devicePermission === 'blocked' ? 'Blocked' : devicePermission === 'unavailable' ? 'Unavailable' : 'Not allowed'}</Text>
+      <Text style={styles.toggleSub}>Account preferences do not override permission on this device.</Text>
+    </View><Pressable accessibilityRole="button" onPress={() => void openDeviceSettings()}><Text style={{color:'#7c3aed',fontWeight:'800'}}>Settings</Text></Pressable></View></View>
     <Text style={styles.sectionLabel}>DELIVERY</Text>
     <View style={styles.card}>
       <Toggle label="Push notifications" subtitle="Allow OutNow to send alerts to this device" value={prefs.pushNotifications} onValueChange={(value) => toggle('pushNotifications', value)} />

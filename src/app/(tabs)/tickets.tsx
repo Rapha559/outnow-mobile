@@ -35,7 +35,7 @@ export default function TicketsScreen(){
       setVisibleAccount(account);setTickets(next);setOffline(false);setCachedAt('');
       await invalidateOfflineTicketDetails(account,next.filter(passIsUsable).map(ticket=>ticket.id)).catch(()=>undefined);
       if(current())await writeOfflineValue(offlineTicketKeys.list(account),next).catch(()=>undefined);
-      if(current())void syncEventReminders(next.filter(passIsUsable)).catch(()=>undefined);
+      if(current())void syncEventReminders(next.filter(passIsUsable),account).catch(()=>undefined);
     }catch(err){
       if(!current())return;
       if(err instanceof ApiRequestError){

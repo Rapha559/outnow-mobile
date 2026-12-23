@@ -24,8 +24,10 @@ test('privacy preferences and recommendation labels fail closed',()=>{
   assert.match(read('src/app/(tabs)/index.tsx'),/data\.personalizedRecommendations===true/);
 });
 test('optional OS permissions are not automatically requested when entering discovery or authenticating',()=>{
-  assert.match(read('src/lib/push-notifications.ts'),/requestPermission=false/);
-  assert.match(read('src/lib/push-notifications.ts'),/status!=='granted'&&requestPermission/);
-  assert.match(read('src/app/settings/notifications.tsx'),/registerRemotePush\(sessionToken,true\)/);
-  assert.match(read('src/app/(tabs)/explore.tsx'),/useEffect\(\(\) => \{ void loadCurrentLocation\(false\)/);
+  assert.match(read('src/lib/push-notifications.ts'),/requestPermission = false/);
+  assert.match(read('src/lib/native-permission-policy.ts'),/!explicitAction/);
+  assert.match(read('src/app/settings/notifications.tsx'),/registerRemotePush\(sessionToken, true\)/);
+  assert.match(read('src/context/auth-context.tsx'),/registerRemotePush\(sessionToken, false\)/);
+  assert.match(read('src/app/(tabs)/explore.tsx'),/void nearby.request\(\)/);
+  assert.doesNotMatch(read('src/app/(tabs)/explore.tsx'),/getUserLocation\(/);
 });

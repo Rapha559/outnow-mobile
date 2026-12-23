@@ -1,11 +1,12 @@
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 
 import { ApiRequestError, apiRequest, setUnauthorizedHandler } from '@/lib/api';
 import { clearAccountOfflineTickets } from '@/lib/offline-ticket-cache';
 import { registerRemotePush, unregisterRemotePush } from '@/lib/push-notifications';
+import { disableEventReminders, reconcileEventReminderPermission } from '@/lib/event-reminders';
 
 const SESSION_KEY = 'outnow_user_session';
 const USER_KEY = 'outnow_cached_user';
@@ -61,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       SecureStore.deleteItemAsync(SESSION_KEY),
       SecureStore.deleteItemAsync(USER_KEY),
     ]);
+    await disableEventReminders().catch(() => undefined);
   }
 
   useEffect(() => {
@@ -81,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function restoreSession() {
       const token = await SecureStore.getItemAsync(SESSION_KEY);
       if (!token) {
+        void disableEventReminders().catch(() => undefined);
         if (active) setLoading(false);
         return;
       }
@@ -96,7 +99,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSessionToken(token);
         setUser(data.user);
         await cacheUser(data.user);
-        void registerRemotePush(token).catch(() => undefined);
       } catch (error) {
         if (error instanceof ApiRequestError && [401,403,404].includes(error.status)) {
           if (active) {
@@ -127,12 +129,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Reconcile revoked OS permission when returning from Settings, never
+  // prompt at authentication, launch or foreground transitions.
+  useEffect(() => {
+    if (!sessionToken) return;
+    const reconcile = () => {
+      void registerRemotePush(sessionToken, false).catch(() => undefined);
+      if (user?.id) void reconcileEventReminderPermission(user.id).catch(() => undefined);
+    };
+    reconcile();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') reconcile(); });
+    return () => listener.remove();
+  }, [sessionToken, user?.id]);
+
   async function saveSession(token: string, nextUser: OutNowUser) {
     await SecureStore.setItemAsync(SESSION_KEY, token);
     await cacheUser(nextUser);
     setSessionToken(token);
     setUser(nextUser);
-    void registerRemotePush(token).catch(() => undefined);
   }
 
   async function refreshUser() {

@@ -27,7 +27,6 @@ type CloudinaryResponse = {
 
 type UploadOptions = {
   aspect: [number, number];
-  permissionError: string;
 };
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
@@ -87,14 +86,13 @@ async function uploadAsset(
 }
 
 async function pickAndUploadImage(sessionToken: string, options: UploadOptions) {
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) throw new Error(options.permissionError);
-
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsEditing: true,
     aspect: options.aspect,
     quality: 0.9,
+    exif: false,
+    base64: false,
   });
 
   if (result.canceled || !result.assets?.[0]) return null;
@@ -104,29 +102,29 @@ async function pickAndUploadImage(sessionToken: string, options: UploadOptions) 
 export function pickAndUploadEventImage(sessionToken: string) {
   return pickAndUploadImage(sessionToken, {
     aspect: [16, 9],
-    permissionError: 'Photo library permission is required to choose an event image.',
   });
 }
 
 export function pickAndUploadHeadlinerImage(sessionToken: string) {
   return pickAndUploadImage(sessionToken, {
     aspect: [1, 1],
-    permissionError: 'Photo library permission is required to choose a headliner image.',
   });
 }
 
 export function pickAndUploadBusinessLogo(sessionToken: string) {
   return pickAndUploadImage(sessionToken, {
     aspect: [1, 1],
-    permissionError: 'Photo library permission is required to choose a business logo.',
   });
 }
 
 export async function pickAndUploadEventMedia(sessionToken: string) {
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) throw new Error('Photo library permission is required to add event media.');
-
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsEditing: false, quality: 0.9 });
+  // Use the selected-asset system picker. A non-passthrough iOS video
+  // export avoids requesting broad library permission for original video files.
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images', 'videos'],
+    allowsEditing: false, quality: 0.9, exif: false, base64: false,
+    videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
+  });
   if (result.canceled || !result.assets?.[0]) return null;
   const asset = result.assets[0];
   const resourceType: ResourceType = asset.type === 'video' ? 'video' : 'image';
