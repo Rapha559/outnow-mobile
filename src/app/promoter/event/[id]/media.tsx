@@ -6,7 +6,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
-import { apiRequest } from '@/lib/api';
+import { API_BASE, apiRequest } from '@/lib/api';
+import { privateMediaSource, isPrivateMediaUrl } from '@/lib/private-media-source';
 import {contentReviewStatusMessage,type ContentReviewStatus} from '@/lib/content-review-status';
 import { pickAndUploadEventMedia } from '@/lib/event-image-upload';
 
@@ -137,18 +138,18 @@ export default function EventMediaScreen() {
             ) : media.map((item, index) => (
               <View key={`${item.url}-${index}`} style={styles.card}>
                 {item.type === 'IMAGE' ? (
-                  <Image source={{ uri: item.url }} style={styles.preview} contentFit="cover" />
+                  <Image source={privateMediaSource(item.url,sessionToken,API_BASE)} cachePolicy="none" style={styles.preview} contentFit="cover" />
                 ) : (
-                  <Pressable style={styles.videoPreview} onPress={() => void WebBrowser.openBrowserAsync(item.url)}>
+                  <Pressable disabled={isPrivateMediaUrl(item.url,API_BASE)} style={styles.videoPreview} onPress={() => void WebBrowser.openBrowserAsync(item.url)}>
                     <Text style={styles.videoIcon}>▶</Text>
                     <Text style={styles.videoLabel}>Video {index + 1}</Text>
-                    <Text style={styles.videoHint}>Tap to preview</Text>
+                    <Text style={styles.videoHint}>{isPrivateMediaUrl(item.url,API_BASE)?"Private media — review in the organiser website":"Tap to preview"}</Text>
                   </Pressable>
                 )}
                 <View style={styles.cardBody}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.itemTitle}>{index === 0 && item.type === 'IMAGE' ? 'Cover photo' : item.type === 'VIDEO' ? 'Video' : 'Photo'}</Text>
-                    <Text style={styles.itemSub}>{item.type === 'VIDEO' ? 'Public gallery video' : 'Public gallery image'}</Text>
+                    <Text style={styles.itemSub}>{item.type === 'VIDEO' ? 'Gallery video' : 'Gallery image'}</Text>
                   </View>
                   <View style={styles.controls}>
                     <Pressable disabled={index === 0} style={[styles.smallButton, index === 0 && styles.disabled]} onPress={() => move(index, -1)}><Text style={styles.smallButtonText}>↑</Text></Pressable>

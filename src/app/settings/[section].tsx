@@ -1,13 +1,15 @@
+import { Image } from 'expo-image';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NigeriaFinancePanel } from '@/components/nigeria-finance-panel';
 import { useAuth } from '@/context/auth-context';
-import { apiRequest } from '@/lib/api';
+import { API_BASE, apiRequest } from '@/lib/api';
+import { privateMediaSource } from '@/lib/private-media-source';
 import {contentReviewStatusMessage,type ContentReviewStatus} from '@/lib/content-review-status';
 import { pickAndUploadBusinessLogo } from '@/lib/event-image-upload';
 
@@ -163,7 +165,7 @@ export default function SettingsSectionScreen() {
       <Helper>Public profile changes require moderation. Your approved profile stays visible until approval.</Helper>
       {!!data?.promoter?.moderation&&<Helper>{contentReviewStatusMessage(data.promoter.moderation)}</Helper>}
       <Text style={styles.label}>Business logo</Text>
-      <View style={styles.logoRow}>{logoUrl ? <Image source={{ uri: logoUrl }} style={styles.logo} resizeMode="cover" /> : <View style={styles.logoFallback}><Text style={styles.logoFallbackText}>{businessName.trim().charAt(0).toUpperCase() || 'O'}</Text></View>}<View style={{flex:1,gap:8}}><Pressable style={styles.secondary} disabled={uploadingLogo} onPress={() => void chooseLogo()}>{uploadingLogo ? <ActivityIndicator color="#7c3aed" /> : <Text style={styles.secondaryText}>{logoUrl ? 'Replace logo' : 'Choose logo'}</Text>}</Pressable>{!!logoUrl && <Pressable onPress={() => setLogoUrl('')}><Text style={styles.destructiveText}>Remove logo</Text></Pressable>}</View></View>
+      <View style={styles.logoRow}>{logoUrl ? <Image source={privateMediaSource(logoUrl,sessionToken,API_BASE)} cachePolicy="none" style={styles.logo} contentFit="cover" /> : <View style={styles.logoFallback}><Text style={styles.logoFallbackText}>{businessName.trim().charAt(0).toUpperCase() || 'O'}</Text></View>}<View style={{flex:1,gap:8}}><Pressable style={styles.secondary} disabled={uploadingLogo} onPress={() => void chooseLogo()}>{uploadingLogo ? <ActivityIndicator color="#7c3aed" /> : <Text style={styles.secondaryText}>{logoUrl ? 'Replace logo' : 'Choose logo'}</Text>}</Pressable>{!!logoUrl && <Pressable onPress={() => setLogoUrl('')}><Text style={styles.destructiveText}>Remove logo</Text></Pressable>}</View></View>
       <Field label="Business / organiser name" value={businessName} onChangeText={setBusinessName} placeholder="Your organisation" />
       <Field label="Business description" value={businessDescription} onChangeText={setBusinessDescription} multiline placeholder="Tell customers about your organisation" />
       <Field label="Website" value={website} onChangeText={setWebsite} keyboardType="url" autoCapitalize="none" placeholder="https://example.com" />

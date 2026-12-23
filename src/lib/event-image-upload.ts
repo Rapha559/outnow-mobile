@@ -7,6 +7,10 @@ import { apiRequest } from '@/lib/api';
 type ResourceType = 'image' | 'video';
 type SignatureResponse = {
   success: true;
+  mediaId:string;
+  moderation:string;
+  uploadPolicyVersion:4;
+  type:"authenticated";
   signature: string;
   timestamp: number;
   folder: string;
@@ -44,9 +48,13 @@ async function uploadAsset(
 
   const signature = await apiRequest<SignatureResponse>(
     '/api/mobile/promoter/upload/signature',
-    { method: 'POST', body: JSON.stringify({ resourceType, uploadPolicyVersion: 2 }) },
+    { method: 'POST', body: JSON.stringify({ resourceType, uploadPolicyVersion: 4 }) },
     sessionToken,
   );
+
+  if (signature.uploadPolicyVersion !== 4 || signature.type !== 'authenticated' || signature.resourceType !== resourceType || signature.moderation !== (resourceType === 'video' ? 'perception_point|aws_rek_video' : 'perception_point|aws_rek')) {
+    throw new Error('Automated media safety is unavailable. Please try again later.');
+  }
 
   const formData = new FormData();
 
@@ -56,12 +64,14 @@ async function uploadAsset(
   // once Expo's fetch runtime handles the request.
   const file = new File(asset.uri);
   formData.append('file', file);
+  formData.append('type', signature.type);
   formData.append('api_key', String(signature.apiKey));
   formData.append('timestamp', String(signature.timestamp));
   formData.append('signature', String(signature.signature));
   formData.append('folder', String(signature.folder));
   formData.append('public_id', String(signature.publicId));
   formData.append('allowed_formats', signature.allowedFormats);
+  formData.append('moderation', signature.moderation);
   formData.append('overwrite', String(signature.overwrite));
   formData.append('unique_filename', String(signature.unique_filename));
   formData.append('use_filename', String(signature.use_filename));
@@ -76,9 +86,13 @@ async function uploadAsset(
     throw new Error(data.error?.message || `Unable to upload the selected ${resourceType}.`);
   }
 
+  const verified=await apiRequest<{url:string;status:"QUARANTINED"|"APPROVED"}>(
+    '/api/mobile/promoter/upload/complete',
+    {method:'POST',body:JSON.stringify({mediaId:signature.mediaId})},sessionToken,
+  );
   return {
-    url: data.secure_url,
-    localUri: data.secure_url,
+    url: verified.url,
+    localUri: asset.uri,
     width: asset.width,
     height: asset.height,
     type: resourceType === 'video' ? ('VIDEO' as const) : ('IMAGE' as const),

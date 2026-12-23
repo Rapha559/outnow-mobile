@@ -5,7 +5,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
-import { apiRequest } from '@/lib/api';
+import { API_BASE, apiRequest } from '@/lib/api';
+import { privateMediaSource } from '@/lib/private-media-source';
 import {contentReviewStatusMessage,type ContentReviewStatus} from '@/lib/content-review-status';
 import { pickAndUploadHeadlinerImage } from '@/lib/event-image-upload';
 
@@ -132,7 +133,7 @@ export default function EventIdentityScreen() {
             <TextInput value={headlinerName} onChangeText={setHeadlinerName} maxLength={160} placeholder="e.g. Burna Boy" placeholderTextColor={dark ? "#a99bbd" : "#9ca3af"} style={styles.input} />
             <View style={styles.photoRow}>
               {headlinerImageUrl ? (
-                <Image source={{ uri: headlinerImageUrl }} style={styles.photo} contentFit="cover" />
+                <Image source={privateMediaSource(headlinerImageUrl,sessionToken,API_BASE)} cachePolicy="none" style={styles.photo} contentFit="cover" />
               ) : (
                 <View style={styles.photoFallback}><Text style={styles.initial}>{headlinerName.trim().charAt(0).toUpperCase() || 'H'}</Text></View>
               )}
