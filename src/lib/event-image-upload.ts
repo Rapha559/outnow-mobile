@@ -14,6 +14,10 @@ type SignatureResponse = {
   cloudName: string;
   apiKey: string;
   resourceType: ResourceType;
+  allowedFormats: string;
+  overwrite: boolean;
+  unique_filename: boolean;
+  use_filename: boolean;
 };
 
 type CloudinaryResponse = {
@@ -41,7 +45,7 @@ async function uploadAsset(
 
   const signature = await apiRequest<SignatureResponse>(
     '/api/mobile/promoter/upload/signature',
-    { method: 'POST', body: JSON.stringify({ resourceType }) },
+    { method: 'POST', body: JSON.stringify({ resourceType, uploadPolicyVersion: 2 }) },
     sessionToken,
   );
 
@@ -58,6 +62,10 @@ async function uploadAsset(
   formData.append('signature', String(signature.signature));
   formData.append('folder', String(signature.folder));
   formData.append('public_id', String(signature.publicId));
+  formData.append('allowed_formats', signature.allowedFormats);
+  formData.append('overwrite', String(signature.overwrite));
+  formData.append('unique_filename', String(signature.unique_filename));
+  formData.append('use_filename', String(signature.use_filename));
 
   const response = await expoFetch(
     `https://api.cloudinary.com/v1_1/${signature.cloudName}/${resourceType}/upload`,

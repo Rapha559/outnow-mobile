@@ -7,10 +7,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
+import {contentReviewStatusMessage,type ContentReviewStatus} from '@/lib/content-review-status';
 import { pickAndUploadEventMedia } from '@/lib/event-image-upload';
 
 type MediaItem = { id?: string; url: string; type: 'IMAGE' | 'VIDEO'; sortOrder?: number };
-type MediaResponse = { success: true; media: MediaItem[]; coverImage: string | null; limits: { maxMedia: number; maxVideos: number }; message?: string };
+type MediaResponse = { success: true; media: MediaItem[]; coverImage: string | null; limits: { maxMedia: number; maxVideos: number }; message?: string; moderation?: ContentReviewStatus|null };
 
 export default function EventMediaScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -23,6 +24,7 @@ export default function EventMediaScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [moderation,setModeration]=useState<ContentReviewStatus|null>(null);
 
   const load = useCallback(async () => {
     if (!id || !sessionToken) return;
@@ -30,6 +32,7 @@ export default function EventMediaScreen() {
       setLoading(true);
       setError('');
       const data = await apiRequest<MediaResponse>(`/api/mobile/promoter/events/${id}/media`, {}, sessionToken);
+      setModeration(data.moderation||null);
       setMedia(data.media || []);
       if (data.limits) setLimits(data.limits);
     } catch (err) {
@@ -54,7 +57,7 @@ export default function EventMediaScreen() {
         return;
       }
       setMedia((current) => [...current, { url: uploaded.url, type: uploaded.type }]);
-      setMessage('Media uploaded. Save gallery changes to publish it.');
+      setMessage('Media uploaded. Save gallery changes to submit them.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add media.');
     } finally {
@@ -64,7 +67,7 @@ export default function EventMediaScreen() {
 
   function removeAt(index: number) {
     setMedia((current) => current.filter((_, itemIndex) => itemIndex !== index));
-    setMessage('Media removed. Save gallery changes to publish it.');
+    setMessage('Media removed. Save gallery changes to submit them.');
   }
 
   function move(index: number, direction: -1 | 1) {
@@ -92,6 +95,7 @@ export default function EventMediaScreen() {
         { method: 'PATCH', body: JSON.stringify({ media: media.map(({ url, type }) => ({ url, type })) }) },
         sessionToken,
       );
+      setModeration(data.moderation||null);
       setMedia(data.media || []);
       setMessage(data.message || 'Event gallery updated.');
     } catch (err) {
@@ -116,9 +120,10 @@ export default function EventMediaScreen() {
           <View style={{ width: 40 }} />
         </View>
         <ScrollView contentContainerStyle={styles.content}>
+          {!!moderation&&<Text accessibilityLiveRegion="polite" style={styles.copy}>{contentReviewStatusMessage(moderation)}</Text>}
           <Text style={styles.eyebrow}>PHOTOS & VIDEOS</Text>
           <Text style={styles.title}>Build your event gallery</Text>
-          <Text style={styles.copy}>Add up to {limits.maxMedia} media items, including up to {limits.maxVideos} videos. The first photo becomes the event cover.</Text>
+          <Text style={styles.copy}>Add up to {limits.maxMedia} media items, including up to {limits.maxVideos} videos. The first photo becomes the event cover after approval. Published event changes require moderation.</Text>
 
           <View style={styles.summary}><Text style={styles.summaryText}>{media.length}/{limits.maxMedia} items</Text><Text style={styles.summaryText}>{videoCount}/{limits.maxVideos} videos</Text></View>
 

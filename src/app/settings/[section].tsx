@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { NigeriaFinancePanel } from '@/components/nigeria-finance-panel';
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
+import {contentReviewStatusMessage,type ContentReviewStatus} from '@/lib/content-review-status';
 import { pickAndUploadBusinessLogo } from '@/lib/event-image-upload';
 
 const SITE = 'https://www.outnowtickets.com';
@@ -21,7 +22,7 @@ type SettingsResponse = {
     orderAlerts: boolean; refundAlerts: boolean; cancellationAlerts: boolean; defaultRefundPolicy: string; defaultTicketTaxTreatment: string;
   };
   promoter: null | {
-    businessName: string; businessCountry?: string; description: string; website: string; logoUrl: string; isVerified: boolean; stripeConnected: boolean;
+    businessName: string; moderation?:ContentReviewStatus|null; businessCountry?: string; description: string; website: string; logoUrl: string; isVerified: boolean; stripeConnected: boolean;
     stripeOnboardingDone: boolean; stripeChargesEnabled: boolean; stripePayoutsEnabled: boolean; sellerDetailsConfirmed: boolean;
     sellerLegalName: string; taxResidence: string; vatRegistered: boolean; vatNumber: string;
   };
@@ -100,8 +101,8 @@ export default function SettingsSectionScreen() {
     if (!sessionToken) return;
     try {
       setSaving(true); setError(''); setMessage('');
-      await apiRequest('/api/mobile/settings', { method: 'PATCH', body: JSON.stringify(body) }, sessionToken);
-      await refreshUser(); setMessage(successMessage); await load();
+      const result=await apiRequest<{message?:string;reviewMode?:string}>('/api/mobile/settings', { method: 'PATCH', body: JSON.stringify(body) }, sessionToken);
+      await refreshUser(); setMessage(result.reviewMode==="REVIEW_REQUIRED" ? result.message||"Submitted for moderation." : successMessage); await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to save settings.'); }
     finally { setSaving(false); }
   }
@@ -159,6 +160,8 @@ export default function SettingsSectionScreen() {
     {section === 'personal' && <Card><Field label="Full name" value={name} onChangeText={setName} placeholder="Your name" /><Field label="Email" value={data?.account.email || user.email} editable={false} /><Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="Optional phone number" /><Helper>Email changes require verification and are not editable here.</Helper><SaveButton saving={saving} label="Save personal details" onPress={() => void patch({ name, phone }, 'Personal details updated.')} /></Card>}
 
     {section === 'business' && <Card>
+      <Helper>Public profile changes require moderation. Your approved profile stays visible until approval.</Helper>
+      {!!data?.promoter?.moderation&&<Helper>{contentReviewStatusMessage(data.promoter.moderation)}</Helper>}
       <Text style={styles.label}>Business logo</Text>
       <View style={styles.logoRow}>{logoUrl ? <Image source={{ uri: logoUrl }} style={styles.logo} resizeMode="cover" /> : <View style={styles.logoFallback}><Text style={styles.logoFallbackText}>{businessName.trim().charAt(0).toUpperCase() || 'O'}</Text></View>}<View style={{flex:1,gap:8}}><Pressable style={styles.secondary} disabled={uploadingLogo} onPress={() => void chooseLogo()}>{uploadingLogo ? <ActivityIndicator color="#7c3aed" /> : <Text style={styles.secondaryText}>{logoUrl ? 'Replace logo' : 'Choose logo'}</Text>}</Pressable>{!!logoUrl && <Pressable onPress={() => setLogoUrl('')}><Text style={styles.destructiveText}>Remove logo</Text></Pressable>}</View></View>
       <Field label="Business / organiser name" value={businessName} onChangeText={setBusinessName} placeholder="Your organisation" />
