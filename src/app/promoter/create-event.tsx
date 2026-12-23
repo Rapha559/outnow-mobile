@@ -150,7 +150,7 @@ export default function CreateEventScreen() {
           tickets: seatingMode==='RESERVED'?[]:tickets.map(({ id: _id, ...ticket }) => ({...ticket,saleStarts:salesStart.trim(),saleEnds:salesEnd.trim()})),
         }),
       }, sessionToken);
-      if(seatingMode==='GENERAL_ADMISSION') router.replace('/promoter/events');
+      if(seatingMode==='GENERAL_ADMISSION') router.replace({pathname:'/promoter/event/[id]',params:{id:response.event.id}});
       else router.replace({pathname:'/promoter/event/[id]/seating',params:{id:response.event.id}});
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create event.'); }
     finally { setSubmitting(false); }
