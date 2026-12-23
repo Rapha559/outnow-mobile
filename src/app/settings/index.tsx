@@ -20,6 +20,7 @@ const ITEMS: SettingsItem[] = [
   { key: 'notifications', label: 'Notifications', subtitle: 'Push, email, reminders and promoter alerts', icon: '♧' },
   { key: 'event-defaults', label: 'Event defaults', subtitle: 'Refund and UK ticket VAT defaults', icon: '⌘', promoterOnly: true },
   { key: 'audience-privacy', label: 'Audience & privacy', subtitle: 'Marketing choices and personalisation', icon: '♙' },
+  { key: 'blocked-users', label: 'Blocked users', subtitle: 'Manage people whose public content is hidden', icon: '⊘' },
   { key: 'legal', label: 'Legal, privacy & refunds', subtitle: 'Refund guidance, ticketing terms, privacy and account rights', icon: '§', route: '/legal' },
   { key: 'cookies', label: 'Cookies & app storage', subtitle: 'Cookies, secure app storage, analytics and your choices', icon: '◌', route: '/cookies' },
   { key: 'payments-payouts', label: 'Payments & payouts', subtitle: 'Stripe connection, balances and payout readiness', icon: '▭', promoterOnly: true },

@@ -31,6 +31,11 @@ export default function LegalScreen(){
         <Pressable style={styles.linkButton} onPress={()=>router.push('/cookies')}><Text style={styles.linkText}>Read Cookies & app storage →</Text></Pressable>
       </Card>
 
+      <Card title="Community safety">
+        <Text style={styles.body}>Event listings, organiser profiles and reviews must not contain abusive, discriminatory, fraudulent, illegal or misleading material. Use Report on event details or organiser profiles. Block users you do not wish to see; manage blocks in Settings.</Text>
+        <Text style={styles.body}>OutNow can remove violating public content. For moderation concerns, contact OutNow support.</Text>
+        <Pressable style={styles.linkButton} onPress={()=>void Linking.openURL(`mailto:${SUPPORT}`)}><Text style={styles.linkText}>{SUPPORT}</Text></Pressable>
+      </Card>
       <Card title="Terms">
         <Text style={styles.body}>Tickets are sold for events listed on OutNow. Event-specific sale windows, refund rules, organiser terms, booking fees and eligibility requirements apply at checkout. Tickets must not be duplicated or misused and may be voided when refunded or transferred.</Text>
         <Text style={styles.body}>Promoters are responsible for accurate event information, lawful ticket sales and completing the seller, tax and payout information required by OutNow and Stripe.</Text>

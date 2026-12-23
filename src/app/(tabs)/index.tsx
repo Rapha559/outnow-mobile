@@ -1,12 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import { useDisplayCurrency, formatEventPrice } from '@/lib/display-currency';
-import { subscribeSocialMutations } from '@/lib/social-sync';
+import { subscribeSocialMutations, subscribeBlockMutations } from '@/lib/social-sync';
 import { eventMatchesUserLocation, getUserLocation, type UserLocation } from '@/lib/user-location';
 
 const API_BASE='https://www.outnowtickets.com';
@@ -41,11 +41,14 @@ export default function HomeScreen(){
   const [likedEvents,setLikedEvents]=useState<Record<string,boolean>>({});
   const [userLocation,setUserLocation]=useState<UserLocation|null>(null);
 
-  async function loadEvents(showRefresh=false){try{if(showRefresh)setRefreshing(true);setError('');const response=await fetch(`${API_BASE}/api/events`);const data=await response.json();if(!response.ok||!data?.success)throw new Error(data?.message||'Failed to load events.');setEvents(Array.isArray(data.events)?data.events:[]);setFailedImages({});}catch(err){setError(err instanceof Error?err.message:'Failed to load events.');}finally{setLoading(false);setRefreshing(false);}}
-  const loadPersonal=useCallback(async()=>{if(!sessionToken){setLikedEvents({});setRecommendations([]);setRecent([]);setPersonalized(false);return;}setRecommendations([]);setRecent([]);setPersonalized(false);try{const data=await apiRequest<DiscoveryResponse>('/api/mobile/social/discovery',{},sessionToken);setLikedEvents(Object.fromEntries((data.likedEvents||[]).map(item=>[item.id,true])));setPersonalized(data.personalizedRecommendations===true);setRecommendations(data.recommended||[]);setRecent(data.personalizedRecommendations?data.recentEvents||[]:[]);}catch{}} ,[sessionToken]);
+  const eventGeneration=useRef(0);
+  const personalGeneration=useRef(0);
+  const loadEvents=useCallback(async(showRefresh=false)=>{const generation=++eventGeneration.current;try{if(showRefresh)setRefreshing(true);setError('');const data=await apiRequest<{success:true;events:EventItem[]}>('/api/events',{},sessionToken||undefined);if(generation!==eventGeneration.current)return;setEvents(Array.isArray(data.events)?data.events:[]);setFailedImages({});}catch(err){if(generation===eventGeneration.current){setEvents([]);setError(err instanceof Error?err.message:'Failed to load events.');}}finally{if(generation===eventGeneration.current){setLoading(false);setRefreshing(false);}}},[sessionToken]);
+  const loadPersonal=useCallback(async()=>{const generation=++personalGeneration.current;if(!sessionToken){setLikedEvents({});setRecommendations([]);setRecent([]);setPersonalized(false);return;}setRecommendations([]);setRecent([]);setPersonalized(false);try{const data=await apiRequest<DiscoveryResponse>('/api/mobile/social/discovery',{},sessionToken);if(generation!==personalGeneration.current)return;setLikedEvents(Object.fromEntries((data.likedEvents||[]).map(item=>[item.id,true])));setPersonalized(data.personalizedRecommendations===true);setRecommendations(data.recommended||[]);setRecent(data.personalizedRecommendations?data.recentEvents||[]:[]);}catch{}} ,[sessionToken]);
   async function loadLocation(requestPermission=true){const location=await getUserLocation(requestPermission);if(location)setUserLocation(location);}
-  useEffect(()=>{void loadEvents();void loadLocation(false);},[]);
-  useFocusEffect(useCallback(()=>{void loadPersonal();},[loadPersonal]));
+  useEffect(()=>{void loadLocation(false);},[]);
+  useFocusEffect(useCallback(()=>{setEvents([]);setLoading(true);void loadEvents();void loadPersonal();return()=>{eventGeneration.current++;personalGeneration.current++;};},[loadEvents,loadPersonal]));
+  useEffect(()=>subscribeBlockMutations(()=>{setEvents([]);setLoading(true);void loadEvents();void loadPersonal();}),[loadEvents,loadPersonal]);
   useEffect(()=>subscribeSocialMutations((mutation)=>{if(mutation.type==='like'){setLikedEvents(current=>({...current,[mutation.eventId]:mutation.liked}));void loadPersonal();}else{void loadPersonal();}}),[loadPersonal]);
 
   const nearbyEvents=useMemo(()=>userLocation?events.filter(event=>eventMatchesUserLocation(event,userLocation)):[],[events,userLocation]);

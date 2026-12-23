@@ -1,8 +1,11 @@
-import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/context/auth-context';
+import { apiRequest } from '@/lib/api';
+import { subscribeBlockMutations } from '@/lib/social-sync';
 import { getUserLocation } from '@/lib/user-location';
 import { useDisplayCurrency, formatEventPrice } from '@/lib/display-currency';
 
@@ -81,6 +84,7 @@ function inDateWindow(event: EventItem, filter: DateFilter) {
 }
 
 export default function ExploreScreen() {
+  const {sessionToken}=useAuth();
   const {money,currency,setCurrency,approximate}=useDisplayCurrency();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [query, setQuery] = useState('');
@@ -93,13 +97,18 @@ export default function ExploreScreen() {
   const [loading, setLoading] = useState(true);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
-    fetch(`${API_BASE}/api/events`)
-      .then((response) => response.json())
-      .then((data) => { setEvents(Array.isArray(data?.events) ? data.events : []); setFailedImages({}); })
-      .catch(() => setEvents([]))
-      .finally(() => setLoading(false));
-  }, []);
+  const generation=useRef(0);
+  const loadEvents=useCallback(async()=>{
+    const current=++generation.current;
+    setLoading(true);setEvents([]);
+    try{
+      const result=await apiRequest<{success:true;events:EventItem[]}>('/api/events',{},sessionToken||undefined);
+      if(current===generation.current){setEvents(Array.isArray(result.events)?result.events:[]);setFailedImages({});}
+    }catch{if(current===generation.current)setEvents([]);}
+    finally{if(current===generation.current)setLoading(false);}
+  },[sessionToken]);
+  useFocusEffect(useCallback(()=>{void loadEvents();return()=>{generation.current++;};},[loadEvents]));
+  useEffect(()=>subscribeBlockMutations(()=>void loadEvents()),[loadEvents]);
 
   async function loadCurrentLocation(requestPermission = true) {
     try {

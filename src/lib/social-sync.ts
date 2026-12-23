@@ -16,3 +16,14 @@ export function subscribeSocialMutations(listener: Listener): () => void {
     listeners.delete(listener);
   };
 }
+
+
+type BlockMutation = {userId:string;blocked:boolean};
+const blockListeners=new Set<(mutation:BlockMutation)=>void>();
+export function publishBlockMutation(mutation:BlockMutation){
+  blockListeners.forEach(listener=>listener(mutation));
+}
+export function subscribeBlockMutations(listener:(mutation:BlockMutation)=>void){
+  blockListeners.add(listener);
+  return ()=>{blockListeners.delete(listener);};
+}
