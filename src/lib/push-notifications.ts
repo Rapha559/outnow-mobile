@@ -43,7 +43,7 @@ function easProjectId(){
   return Constants.expoConfig?.extra?.eas?.projectId??Constants.easConfig?.projectId??null;
 }
 
-export async function registerRemotePush(sessionToken:string){
+export async function registerRemotePush(sessionToken:string,requestPermission=false){
   if(!Device.isDevice)return null;
   const projectId=easProjectId();
   if(!projectId)return null;
@@ -54,7 +54,7 @@ export async function registerRemotePush(sessionToken:string){
   await ensureAndroidChannel(notifications);
   const current=await notifications.getPermissionsAsync();
   let status=current.status;
-  if(status!=='granted')status=(await notifications.requestPermissionsAsync()).status;
+  if(status!=='granted'&&requestPermission)status=(await notifications.requestPermissionsAsync()).status;
   if(status!=='granted')return null;
 
   const token=(await notifications.getExpoPushTokenAsync({projectId})).data;

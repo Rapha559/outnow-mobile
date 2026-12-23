@@ -114,7 +114,7 @@ export default function ExploreScreen() {
     }
   }
 
-  useEffect(() => { void loadCurrentLocation(true); }, []);
+  useEffect(() => { void loadCurrentLocation(false); }, []);
 
   const categories = useMemo(() => Array.from(new Set(events.map((event) => event.category).filter(Boolean))).sort(), [events]);
 

@@ -61,7 +61,7 @@ export default function NotificationSettingsScreen() {
       setMessage('');
       await apiRequest('/api/mobile/settings', { method: 'PATCH', body: JSON.stringify(prefs) }, sessionToken);
       if (prefs.pushNotifications) {
-        await registerRemotePush(sessionToken).catch(() => null);
+        await registerRemotePush(sessionToken,true).catch(() => null);
       } else {
         await unregisterRemotePush(sessionToken).catch(() => null);
       }
