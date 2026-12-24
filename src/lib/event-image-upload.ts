@@ -3,6 +3,7 @@ import { File } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { apiRequest } from '@/lib/api';
+import { secureMobileMediaReady } from '@/lib/mobile-release-capabilities';
 
 type ResourceType = 'image' | 'video';
 type SignatureResponse = {
@@ -35,6 +36,15 @@ type UploadOptions = {
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 100 * 1024 * 1024;
+
+async function assertSecureMediaReady() {
+  // Before requesting a selected photo or video, check the exact backend
+  // contract. Never ask an older server for a legacy signed upload.
+  const capability = await apiRequest<unknown>('/api/mobile/release-capabilities', {cache:'no-store'}).catch(() => null);
+  if (!secureMobileMediaReady(capability)) {
+    throw new Error('Secure media uploads are not available yet. Please try again later.');
+  }
+}
 
 async function uploadAsset(
   sessionToken: string,
@@ -100,6 +110,7 @@ async function uploadAsset(
 }
 
 async function pickAndUploadImage(sessionToken: string, options: UploadOptions) {
+  await assertSecureMediaReady();
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsEditing: true,
@@ -132,6 +143,7 @@ export function pickAndUploadBusinessLogo(sessionToken: string) {
 }
 
 export async function pickAndUploadEventMedia(sessionToken: string) {
+  await assertSecureMediaReady();
   // Use the selected-asset system picker. A non-passthrough iOS video
   // export avoids requesting broad library permission for original video files.
   const result = await ImagePicker.launchImageLibraryAsync({
