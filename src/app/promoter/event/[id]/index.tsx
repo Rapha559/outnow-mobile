@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { EventFinancialReport } from '@/components/event-financial-report';
 import { useAuth } from '@/context/auth-context';
 import { API_BASE, apiRequest } from '@/lib/api';
+import { privateMediaSource } from '@/lib/private-media-source';
 import {nativeMoney,dateInVenueZone} from '@/lib/international-market';
 
 type EventData={id:string;title:string;description:string;ageRestriction:string;date:string;endDate:string|null;doorsOpenAt:string|null;venue:string;location:string;image:string|null;status:string;initialModeration?:{status:"APPROVED"|"REJECTED";note:string;reviewedAt:string}|null;pricingCurrency:string;venueCountry:string;boxOfficeEnabled?:boolean;venueTimeZone:string;seatingMode:string;seatingTemplateId:string|null;refundPolicy:string;ticketTaxTreatment:string;category:{id:string;name:string;slug:string};pendingEdit:boolean;ticketTypes:Array<{id:string;name:string;price:number;quantity:number;sold:number;maxPerOrder:number;isActive:boolean;isReserved:boolean}>;stats:{capacity:number;sold:number;revenue:number;paidOrders:number;checkedIn:number}};
@@ -17,8 +18,9 @@ function dateText(value:string){const date=new Date(value);return Number.isNaN(d
 
 export default function PromoterEventManageScreen(){
   const params=useLocalSearchParams<{id:string}>();const id=Array.isArray(params.id)?params.id[0]:params.id;const {user,sessionToken}=useAuth();
+  const [coverUnavailable, setCoverUnavailable] = useState(false);
   const [event,setEvent]=useState<EventData|null>(null);const [cancelState,setCancelState]=useState<CancellationState|null>(null);const [loading,setLoading]=useState(true);const [refreshing,setRefreshing]=useState(false);const [error,setError]=useState('');const [cancelReason,setCancelReason]=useState('');const [working,setWorking]=useState(false);
-  const load=useCallback(async(refresh=false)=>{if(!id||!sessionToken||user?.role!=='PROMOTER')return;try{refresh?setRefreshing(true):setLoading(true);setError('');const [eventData,cancellationData]=await Promise.all([apiRequest<{success:true;event:EventData}>(`/api/mobile/promoter/events/${id}`,{},sessionToken),apiRequest<CancellationState>(`/api/mobile/promoter/events/${id}/cancellation`,{},sessionToken)]);setEvent(eventData.event);setCancelState(cancellationData);}catch(err){setError(err instanceof Error?err.message:'Unable to load event.');}finally{setLoading(false);setRefreshing(false);}},[id,sessionToken,user?.role]);
+  const load=useCallback(async(refresh=false)=>{if(!id||!sessionToken||user?.role!=='PROMOTER')return;try{refresh?setRefreshing(true):setLoading(true);setError('');const [eventData,cancellationData]=await Promise.all([apiRequest<{success:true;event:EventData}>(`/api/mobile/promoter/events/${id}`,{},sessionToken),apiRequest<CancellationState>(`/api/mobile/promoter/events/${id}/cancellation`,{},sessionToken)]);setCoverUnavailable(false);setEvent(eventData.event);setCancelState(cancellationData);}catch(err){setError(err instanceof Error?err.message:'Unable to load event.');}finally{setLoading(false);setRefreshing(false);}},[id,sessionToken,user?.role]);
   useEffect(()=>{void load();},[load]);
   async function requestCancellation(){if(!id||!sessionToken)return;if(cancelReason.trim().length<10){setError('Enter at least 10 characters explaining why the event should be cancelled.');return;}try{setWorking(true);setError('');await apiRequest(`/api/mobile/promoter/events/${id}/cancellation`,{method:'POST',body:JSON.stringify({reason:cancelReason})},sessionToken);setCancelReason('');await load(true);}catch(err){setError(err instanceof Error?err.message:'Unable to request cancellation.');}finally{setWorking(false);}}
   function confirmSubmit(){Alert.alert('Submit for moderation?','Confirm that the event details, media and tickets are ready for review and that you accept the promoter terms.',[{text:'Not yet',style:'cancel'},{text:'Submit for review',onPress:()=>void submitForReview()}]);}
@@ -29,7 +31,20 @@ export default function PromoterEventManageScreen(){
   if(!event)return <View style={styles.screen}><SafeAreaView style={styles.center}><Text style={styles.errorTitle}>Event unavailable</Text><Text style={styles.muted}>{error}</Text></SafeAreaView></View>;
   const price=(value:number)=>nativeMoney(value,event.pricingCurrency);
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={styles.safe}><View style={styles.top}><Pressable style={styles.circle} onPress={()=>router.back()}><Text style={styles.back}>‹</Text></Pressable><Text style={styles.topTitle}>Manage Event</Text><Pressable style={styles.circle} onPress={()=>void load()}><Text style={styles.refresh}>↻</Text></Pressable></View><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void load(true)} tintColor="#7c3aed" colors={['#7c3aed']}/>}>
-    {!!event.image&&<Image source={{uri:event.image}} style={styles.cover} contentFit="cover"/>}<View style={styles.statusRow}><View style={styles.statusPill}><Text style={styles.status}>{event.status.replace(/_/g,' ')}</Text></View>{event.pendingEdit&&<View style={styles.pendingPill}><Text style={styles.pending}>EDIT WAITING FOR APPROVAL</Text></View>}{cancelState?.cancellationRequest&&['PENDING','PROCESSING'].includes(cancelState.cancellationRequest.status)&&<View style={styles.cancelPill}><Text style={styles.cancelPillText}>CANCELLATION {cancelState.cancellationRequest.status}</Text></View>}</View>
+    {!!event.image && (coverUnavailable ? (
+      <Text style={styles.muted} accessibilityLiveRegion="polite">
+        Cover unavailable. If you just uploaded it, refresh after the safety checks finish.
+      </Text>
+    ) : (
+      <Image
+        source={privateMediaSource(event.image, sessionToken, API_BASE)}
+        cachePolicy="none"
+        onError={() => setCoverUnavailable(true)}
+        style={styles.cover}
+        contentFit="cover"
+      />
+    ))}
+    <View style={styles.statusRow}><View style={styles.statusPill}><Text style={styles.status}>{event.status.replace(/_/g,' ')}</Text></View>{event.pendingEdit&&<View style={styles.pendingPill}><Text style={styles.pending}>EDIT WAITING FOR APPROVAL</Text></View>}{cancelState?.cancellationRequest&&['PENDING','PROCESSING'].includes(cancelState.cancellationRequest.status)&&<View style={styles.cancelPill}><Text style={styles.cancelPillText}>CANCELLATION {cancelState.cancellationRequest.status}</Text></View>}</View>
     <Text style={styles.title}>{event.title}</Text><Text style={styles.date}>{dateInVenueZone(event.date,event.venueTimeZone)}</Text><Text style={styles.location}>{event.venue} · {event.location}</Text>
     {['DRAFT','PENDING_REVIEW','REJECTED'].includes(event.status)&&<View style={styles.section}>
       <Text style={styles.sectionTitle}>Publication moderation</Text>

@@ -18,3 +18,21 @@ npx eas-cli build --platform ios --profile testflight
 npx eas-cli submit --platform ios --profile testflight
 ```
 Select the exact intended build, never a generic latest build. The submit step only sends to App Store Connect for internal TestFlight, not App Review or public release. Follow the existing signed archive/privacy and physical-device checklist; use authorized synthetic test accounts and avoid live payment or deletion tests.
+
+## Phase 2.1.9E preflight
+
+Use the reviewed mobile commit. Run these read-only checks in the mobile workspace with its dependencies installed. The testflight profile uses the production API, including for a development build pointed at the same API base. Use the designated test promoter and retained synthetic fixtures only. Keep all publication, payment, account deletion, cleanup and escalation actions out of this test.
+
+```sh
+git status --short
+git rev-parse HEAD
+node scripts/verify-ios-backend-contract.mjs --testflight
+npx eas-cli whoami
+npx eas-cli project:info
+npx eas-cli build:version:get --platform ios --profile testflight --non-interactive
+npx eas-cli build:list --platform ios --distribution store --app-identifier com.outnowtickets.app --limit 5 --non-interactive
+```
+
+Match the project ID to app.json, check App Store Connect app 6826500684, and compare its latest iOS build with EAS remote numbering. A local buildNumber or a successful source check cannot confirm Apple signing. Confirm the intended signing team, distribution certificate, app capabilities and provisioning profile in the existing accounts. Do not rotate credentials, adjust a remote number, create a build or submit automatically during preparation.
+
+The authenticated API check uses a normal test-promoter sign-in and one private PNG and MP4. Verify owner-only delivery after scheduled SCAN, anonymous 404, exact bytes and completion replay. Keep only redacted outcomes. Do not copy customer records or session material. Verify the actual picker, pending covers, gallery replacement and separately authenticated website video preview on an iPhone after the signed build is ready. The app never passes the mobile session to the website. A passing API result alone cannot verify playback, binary entitlements or Apple privacy declarations.
