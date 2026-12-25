@@ -1,13 +1,15 @@
-import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import { useDisplayCurrency, formatEventPrice } from '@/lib/display-currency';
-import { subscribeSocialMutations } from '@/lib/social-sync';
-import { eventMatchesUserLocation, getUserLocation, type UserLocation } from '@/lib/user-location';
+import { subscribeSocialMutations, subscribeBlockMutations } from '@/lib/social-sync';
+import { eventMatchesUserLocation } from '@/lib/user-location';
+import { useNearbyLocation } from '@/hooks/use-nearby-location';
+import { openDeviceSettings } from '@/lib/device-settings';
 
 const API_BASE='https://www.outnowtickets.com';
 const COUNTRY_OPTIONS=[
@@ -21,7 +23,7 @@ const COUNTRY_OPTIONS=[
 ] as const;
 type EventItem={id:string;title:string;date:string;location:string;venue:string;description:string;category:string;image:string;price:string;pricingCurrency?:string};
 type PersonalEvent={id:string;title:string;date:string;location:string;venue:string;category:string;image?:string|null;price:number|null;pricingCurrency?:string;promoterName?:string};
-type DiscoveryResponse={success:true;likedEvents:Array<{id:string}>;recommended:PersonalEvent[];recentEvents:PersonalEvent[]};
+type DiscoveryResponse={success:true;personalizedRecommendations?:boolean;likedEvents:Array<{id:string}>;recommended:PersonalEvent[];recentEvents:PersonalEvent[]};
 function imageUrl(value?:string|null){const clean=String(value||'').trim();if(!clean)return `${API_BASE}/images/event-placeholder.jpg`;const secure=/^http:\/\//i.test(clean)?clean.replace(/^http:\/\//i,'https://'):clean;if(/^https:\/\/res\.cloudinary\.com\//i.test(secure))return `${API_BASE}/api/mobile/media/image?url=${encodeURIComponent(secure)}`;if(/^https:\/\//i.test(secure))return secure;return `${API_BASE}${secure.startsWith('/')?secure:`/${secure}`}`;}
 function shortDate(value:string){const date=new Date(value);return Number.isNaN(date.getTime())?value:new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short'}).format(date);}
 
@@ -31,6 +33,7 @@ export default function HomeScreen(){
   const {sessionToken,isAuthenticated}=useAuth();
   const [events,setEvents]=useState<EventItem[]>([]);
   const [recommendations,setRecommendations]=useState<PersonalEvent[]>([]);
+  const [personalized,setPersonalized]=useState(false);
   const [recent,setRecent]=useState<PersonalEvent[]>([]);
   const [loading,setLoading]=useState(true);
   const [refreshing,setRefreshing]=useState(false);
@@ -38,20 +41,22 @@ export default function HomeScreen(){
   const [query,setQuery]=useState('');
   const [failedImages,setFailedImages]=useState<Record<string,boolean>>({});
   const [likedEvents,setLikedEvents]=useState<Record<string,boolean>>({});
-  const [userLocation,setUserLocation]=useState<UserLocation|null>(null);
+  const nearby=useNearbyLocation();
+  const userLocation=nearby.location;
 
-  async function loadEvents(showRefresh=false){try{if(showRefresh)setRefreshing(true);setError('');const response=await fetch(`${API_BASE}/api/events`);const data=await response.json();if(!response.ok||!data?.success)throw new Error(data?.message||'Failed to load events.');setEvents(Array.isArray(data.events)?data.events:[]);setFailedImages({});}catch(err){setError(err instanceof Error?err.message:'Failed to load events.');}finally{setLoading(false);setRefreshing(false);}}
-  async function loadPersonal(){if(!sessionToken){setLikedEvents({});setRecommendations([]);setRecent([]);return;}try{const data=await apiRequest<DiscoveryResponse>('/api/mobile/social/discovery',{},sessionToken);setLikedEvents(Object.fromEntries((data.likedEvents||[]).map(item=>[item.id,true])));setRecommendations(data.recommended||[]);setRecent(data.recentEvents||[]);}catch{}}
-  async function loadLocation(requestPermission=true){const location=await getUserLocation(requestPermission);if(location)setUserLocation(location);}
-  useEffect(()=>{void loadEvents();void loadLocation(true);},[]);
-  useEffect(()=>{void loadPersonal();},[sessionToken]);
-  useEffect(()=>subscribeSocialMutations((mutation)=>{if(mutation.type==='like'){setLikedEvents(current=>({...current,[mutation.eventId]:mutation.liked}));void loadPersonal();}else{void loadPersonal();}}),[sessionToken]);
+  const eventGeneration=useRef(0);
+  const personalGeneration=useRef(0);
+  const loadEvents=useCallback(async(showRefresh=false)=>{const generation=++eventGeneration.current;try{if(showRefresh)setRefreshing(true);setError('');const data=await apiRequest<{success:true;events:EventItem[]}>('/api/events',{},sessionToken||undefined);if(generation!==eventGeneration.current)return;setEvents(Array.isArray(data.events)?data.events:[]);setFailedImages({});}catch(err){if(generation===eventGeneration.current){setEvents([]);setError(err instanceof Error?err.message:'Failed to load events.');}}finally{if(generation===eventGeneration.current){setLoading(false);setRefreshing(false);}}},[sessionToken]);
+  const loadPersonal=useCallback(async()=>{const generation=++personalGeneration.current;if(!sessionToken){setLikedEvents({});setRecommendations([]);setRecent([]);setPersonalized(false);return;}setRecommendations([]);setRecent([]);setPersonalized(false);try{const data=await apiRequest<DiscoveryResponse>('/api/mobile/social/discovery',{},sessionToken);if(generation!==personalGeneration.current)return;setLikedEvents(Object.fromEntries((data.likedEvents||[]).map(item=>[item.id,true])));setPersonalized(data.personalizedRecommendations===true);setRecommendations(data.recommended||[]);setRecent(data.personalizedRecommendations?data.recentEvents||[]:[]);}catch{}} ,[sessionToken]);
+  useFocusEffect(useCallback(()=>{setEvents([]);setLoading(true);void loadEvents();void loadPersonal();return()=>{eventGeneration.current++;personalGeneration.current++;};},[loadEvents,loadPersonal]));
+  useEffect(()=>subscribeBlockMutations(()=>{setEvents([]);setLoading(true);void loadEvents();void loadPersonal();}),[loadEvents,loadPersonal]);
+  useEffect(()=>subscribeSocialMutations((mutation)=>{if(mutation.type==='like'){setLikedEvents(current=>({...current,[mutation.eventId]:mutation.liked}));void loadPersonal();}else{void loadPersonal();}}),[loadPersonal]);
 
   const nearbyEvents=useMemo(()=>userLocation?events.filter(event=>eventMatchesUserLocation(event,userLocation)):[],[events,userLocation]);
   const filteredEvents=useMemo(()=>{const term=query.trim().toLowerCase();const result=term?events.filter(event=>[event.title,event.category,event.location,event.venue].filter(Boolean).some(value=>value.toLowerCase().includes(term))):[...events];if(!term&&userLocation)result.sort((a,b)=>Number(eventMatchesUserLocation(b,userLocation))-Number(eventMatchesUserLocation(a,userLocation)));return result;},[events,query,userLocation]);
   async function toggleLike(event:EventItem){if(!isAuthenticated||!sessionToken){router.push({pathname:'/login',params:{redirect:'/'}});return;}const previous=!!likedEvents[event.id];setLikedEvents(current=>({...current,[event.id]:!previous}));try{const result=await apiRequest<{success:true;liked:boolean}>('/api/mobile/social/discovery',{method:'POST',body:JSON.stringify({action:'like',eventId:event.id})},sessionToken);setLikedEvents(current=>({...current,[event.id]:result.liked}));void loadPersonal();}catch{setLikedEvents(current=>({...current,[event.id]:previous}));}}
   async function shareEvent(event:EventItem){await Share.share({title:event.title,message:`${event.title}\n${event.date}${event.venue?` · ${event.venue}`:''}\n${API_BASE}/events/${event.id}`,url:`${API_BASE}/events/${event.id}`});if(sessionToken)void apiRequest('/api/mobile/social/discovery',{method:'POST',body:JSON.stringify({action:'share',eventId:event.id,platform:'native-share'})},sessionToken).catch(()=>{});}
-  function refreshAll(){void loadEvents(true);void loadPersonal();void loadLocation(false);}
+  function refreshAll(){void loadEvents(true);void loadPersonal();}
 
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={styles.safeArea}><ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} tintColor="#7c3aed" colors={['#7c3aed']} />}>
     <View style={styles.header}><View><Text style={styles.brand}>OUTNOW</Text><Text style={styles.brandSub}>TICKETS</Text></View><Pressable style={styles.avatar} onPress={()=>router.push('/profile')}><Text style={styles.avatarText}>O</Text></Pressable></View>
@@ -75,12 +80,12 @@ export default function HomeScreen(){
     </View>
   </View>
   <Text style={{color:dark?'#b8aeca':'#6b7280',fontSize:12,marginBottom:9}}>Country and currency preferences are saved on this device. Estimates are for display only; checkout always confirms the event's selling currency.</Text>
-  <Text style={styles.heroTitle}>Your Next Great Experience Starts Here</Text><Text style={styles.heroCopy}>Discover and book tickets for the best events, concerts, festivals, sports and more — all in one place.</Text>{userLocation&&<View style={styles.locationBadge}><Text style={styles.locationBadgeIcon}>⌖</Text><Text style={styles.locationBadgeText}>{userLocation.label}</Text></View>}</View>
+  <Text style={styles.heroTitle}>Your Next Great Experience Starts Here</Text><Text style={styles.heroCopy}>Discover and book tickets for the best events, concerts, festivals, sports and more — all in one place.</Text><Pressable accessibilityRole="button" style={styles.locationBadge} disabled={nearby.loading} onPress={()=>userLocation?nearby.clear():void nearby.request()}><Text style={styles.locationBadgeIcon}>⌖</Text><Text style={styles.locationBadgeText}>{nearby.loading?'Finding your area…':userLocation?userLocation.label+' · Clear':'Near me'}</Text></Pressable>{!!nearby.error&&<View style={{marginTop:8}}><Text style={styles.stateText}>{nearby.error}</Text><Pressable onPress={()=>void openDeviceSettings()}><Text style={styles.seeAll}>Open device settings</Text></Pressable></View>}</View>
     <Pressable style={styles.searchWrap} onPress={()=>router.push('/explore')}><Text style={styles.searchIcon}>⌕</Text><TextInput value={query} onChangeText={setQuery} placeholder="Search events, venues or cities" placeholderTextColor="#9ca3af" style={styles.searchInput} autoCapitalize="none" returnKeyType="search"/></Pressable>
 
     {userLocation&&nearbyEvents.length>0&&<View style={styles.personalSection}><View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Near you · {userLocation.label}</Text><Text style={styles.sectionSubtitle}>Events matching your current area</Text></View><Pressable onPress={()=>router.push('/explore')}><Text style={styles.seeAll}>Explore</Text></Pressable></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.personalRow}>{nearbyEvents.slice(0,8).map(event=><Pressable key={event.id} style={styles.personalCard} onPress={()=>router.push(`/event/${event.id}`)}><Image source={{uri:imageUrl(event.image)}} style={styles.personalImage} resizeMode="cover"/><View style={styles.personalBody}><Text style={styles.personalDate}>{shortDate(event.date)}</Text><Text style={styles.personalTitle} numberOfLines={2}>{event.title}</Text><Text style={styles.personalMeta} numberOfLines={1}>{event.venue||event.location}</Text><Text style={styles.personalPrice}>From {formatEventPrice(Number(event.price),event.pricingCurrency,money)}</Text></View></Pressable>)}</ScrollView></View>}
 
-    {isAuthenticated&&recommendations.length>0&&<View style={styles.personalSection}><View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Recommended for you</Text><Text style={styles.sectionSubtitle}>Based on your likes, views and organisers you follow</Text></View><Pressable onPress={()=>router.push('/saved')}><Text style={styles.seeAll}>See all</Text></Pressable></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.personalRow}>{recommendations.slice(0,8).map(event=><Pressable key={event.id} style={styles.personalCard} onPress={()=>router.push(`/event/${event.id}`)}><Image source={{uri:imageUrl(event.image)}} style={styles.personalImage} resizeMode="cover"/><View style={styles.personalBody}><Text style={styles.personalDate}>{shortDate(event.date)}</Text><Text style={styles.personalTitle} numberOfLines={2}>{event.title}</Text><Text style={styles.personalMeta} numberOfLines={1}>{event.venue||event.location}</Text>{event.price!==null&&<Text style={styles.personalPrice}>From {formatEventPrice(Number(event.price),event.pricingCurrency,money)}</Text>}</View></Pressable>)}</ScrollView></View>}
+    {isAuthenticated&&recommendations.length>0&&<View style={styles.personalSection}><View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>{personalized?"Recommended for you":"Popular events"}</Text><Text style={styles.sectionSubtitle}>{personalized?"Based on your likes, views and organisers you follow":"General suggestions, not based on your activity"}</Text></View><Pressable onPress={()=>router.push('/saved')}><Text style={styles.seeAll}>See all</Text></Pressable></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.personalRow}>{recommendations.slice(0,8).map(event=><Pressable key={event.id} style={styles.personalCard} onPress={()=>router.push(`/event/${event.id}`)}><Image source={{uri:imageUrl(event.image)}} style={styles.personalImage} resizeMode="cover"/><View style={styles.personalBody}><Text style={styles.personalDate}>{shortDate(event.date)}</Text><Text style={styles.personalTitle} numberOfLines={2}>{event.title}</Text><Text style={styles.personalMeta} numberOfLines={1}>{event.venue||event.location}</Text>{event.price!==null&&<Text style={styles.personalPrice}>From {formatEventPrice(Number(event.price),event.pricingCurrency,money)}</Text>}</View></Pressable>)}</ScrollView></View>}
 
     {isAuthenticated&&recent.length>0&&<View style={styles.resume}><View style={{flex:1}}><Text style={styles.resumeLabel}>RECENTLY VIEWED</Text><Text style={styles.resumeTitle} numberOfLines={1}>{recent[0].title}</Text><Text style={styles.resumeMeta}>{recent[0].venue||recent[0].location}</Text></View><Pressable style={styles.resumeButton} onPress={()=>router.push(`/event/${recent[0].id}`)}><Text style={styles.resumeButtonText}>Open</Text></Pressable></View>}
 

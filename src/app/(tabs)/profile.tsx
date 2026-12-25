@@ -218,7 +218,7 @@ function GuestProfile() {
         <Pressable style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={() => router.push('/signup')}>
           <Text style={styles.secondaryText}>Create account</Text>
         </Pressable>
-        <Text style={styles.authHint}>Google and Apple sign-in are available on the next screen.</Text><MenuRow icon="?" label="Help & support" subtitle="Find answers and contact OutNow" onPress={()=>router.push("/help")}/>
+        <Text style={styles.authHint}>Google and Apple sign-in are available on the next screen.</Text><MenuRow icon="?" label="Help & support" subtitle="Find answers and contact OutNow" onPress={()=>router.push("/help")}/><MenuRow icon="◇" label="Account deletion status" subtitle="Check your closure receipt without signing in" onPress={()=>router.push("/account-deletion-status" as never)}/>
       </View>
     </>
   );

@@ -1,7 +1,8 @@
 {
   "cli": {
     "version": ">= 16.0.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "remote",
+    "requireCommit": true
   },
   "build": {
     "development": {
@@ -14,10 +15,21 @@
     "production": {
       "autoIncrement": true,
       "channel": "production"
+    },
+    "testflight": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "channel": "testflight-ios-1.0.2",
+      "environment": "production"
     }
   },
   "submit": {
     "production": {
+      "ios": {
+        "ascAppId": "6826500684"
+      }
+    },
+    "testflight": {
       "ios": {
         "ascAppId": "6826500684"
       }

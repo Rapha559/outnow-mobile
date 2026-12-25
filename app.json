@@ -1,9 +1,8 @@
-
 {
   "expo": {
     "name": "OutNow Tickets",
     "slug": "outnow-mobile",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "outnowtickets",
@@ -14,9 +13,11 @@
       "supportsTablet": false,
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "OutNow Tickets uses your camera to scan event ticket QR codes at check-in.",
-        "NSLocationWhenInUseUsageDescription": "OutNow Tickets uses your location to find nearby events and securely process in-person payments.",
-        "NSBluetoothAlwaysUsageDescription": "OutNow Tickets uses Bluetooth to connect supported Stripe card readers."
+        "NSCameraUsageDescription": "OutNow Tickets uses the camera to scan ticket QR codes at event check-in.",
+        "NSLocationWhenInUseUsageDescription": "OutNow Tickets uses your location to find nearby events when you choose Near me, and to securely connect Tap to Pay and supported card readers.",
+        "NSBluetoothAlwaysUsageDescription": "OutNow Tickets uses Bluetooth to connect supported Stripe card readers for organiser payments.",
+        "NSPhotoLibraryUsageDescription": "OutNow Tickets uses the media you select to upload event covers, headliner images, organiser logos and event gallery photos or videos.",
+        "NSFaceIDUsageDescription": "OutNow Tickets uses Face ID to protect authorised Box Office and Tap to Pay access."
       },
       "associatedDomains": [
         "applinks:outnowtickets.com",
@@ -24,6 +25,151 @@
       ],
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          }
+        ],
+        "NSPrivacyCollectedDataTypes": [
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeName",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailAddress",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+              "NSPrivacyCollectedDataTypePurposeDeveloperAdvertising"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhoneNumber",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhysicalAddress",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePaymentInfo",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherFinancialInfo",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhotosorVideos",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCustomerSupport",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeUserID",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+              "NSPrivacyCollectedDataTypePurposeAnalytics",
+              "NSPrivacyCollectedDataTypePurposeProductPersonalization"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeDeviceID",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePurchaseHistory",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+              "NSPrivacyCollectedDataTypePurposeAnalytics",
+              "NSPrivacyCollectedDataTypePurposeProductPersonalization"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeProductInteraction",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality",
+              "NSPrivacyCollectedDataTypePurposeAnalytics",
+              "NSPrivacyCollectedDataTypePurposeProductPersonalization"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherDataTypes",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          }
+        ]
       }
     },
     "android": {
@@ -71,6 +217,12 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.BLUETOOTH_SCAN"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.ACTIVITY_RECOGNITION",
+        "com.google.android.gms.permission.ACTIVITY_RECOGNITION"
       ]
     },
     "web": {
@@ -86,8 +238,10 @@
           "bluetoothBackgroundMode": false,
           "tapToPayCheck": true,
           "appDelegate": true,
-          "locationWhenInUsePermission": "OutNow Tickets needs your location to securely process in-person payments with Stripe Terminal.",
-          "bluetoothAlwaysUsagePermission": "OutNow Tickets uses Bluetooth to connect secure Stripe card readers."
+          "locationWhenInUsePermission": "OutNow Tickets uses your location to find nearby events when you choose Near me, and to securely connect Tap to Pay and supported card readers.",
+          "bluetoothAlwaysUsagePermission": "OutNow Tickets uses Bluetooth to connect supported Stripe card readers for organiser payments.",
+          "bluetoothPeripheralPermission": "OutNow Tickets uses Bluetooth to connect supported Stripe card readers for organiser payments.",
+          "localNetworkUsagePermission": "OutNow Tickets uses the local network to connect supported Stripe card readers for organiser payments."
         }
       ],
       "expo-notifications",
@@ -95,20 +249,20 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow OutNow Tickets to use Face ID to protect Box Office and Tap to Pay access."
+          "faceIDPermission": "OutNow Tickets uses Face ID to protect authorised Box Office and Tap to Pay access."
         }
       ],
       [
         "expo-secure-store",
         {
           "configureAndroidBackup": true,
-          "faceIDPermission": "Allow OutNow Tickets to use Face ID to protect Box Office and Tap to Pay access."
+          "faceIDPermission": "OutNow Tickets uses Face ID to protect authorised Box Office and Tap to Pay access."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow OutNow Tickets to access your photos so you can choose event cover images.",
+          "photosPermission": "OutNow Tickets uses the media you select to upload event covers, headliner images, organiser logos and event gallery photos or videos.",
           "microphonePermission": false,
           "colors": {
             "cropToolbarColor": "#FFFFFF",
@@ -116,21 +270,31 @@
             "cropToolbarActionTextColor": "#7C3AED",
             "cropBackButtonIconColor": "#111827",
             "cropBackgroundColor": "#FFFFFF"
-          }
+          },
+          "cameraPermission": "OutNow Tickets uses the camera to scan ticket QR codes at event check-in."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "OutNow Tickets uses your camera to scan event ticket QR codes at check-in.",
+          "cameraPermission": "OutNow Tickets uses the camera to scan ticket QR codes at event check-in.",
           "recordAudioAndroid": false,
-          "barcodeScannerEnabled": true
+          "barcodeScannerEnabled": true,
+          "microphonePermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow OutNow Tickets to use your location to show events near you."
+          "locationWhenInUsePermission": "OutNow Tickets uses your location to find nearby events when you choose Near me, and to securely connect Tap to Pay and supported card readers.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false,
+          "isAndroidMotionActivityEnabled": false
         }
       ],
       [

@@ -1,12 +1,13 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, useColorScheme, Vibration, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, useColorScheme, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
 import { ApiRequestError, apiRequest } from '@/lib/api';
 import { createTicketScanGate } from '@/lib/ticket-scan-gate';
+import { openDeviceSettings } from '@/lib/device-settings';
 
 type SeatInfo={section:string;row:string|null;number:string|null;kind:string};
 type ScanResult={success:boolean;outcome?:'VALID'|'ALREADY_USED'|'INVALID';message?:string;error?:string;ticket?:{ticketNumber:string;ticketType:string;eventTitle:string;attendeeName:string;ticketStatus:string;seat?:SeatInfo|null};checkIn?:{checkedInAt?:string|null}};
@@ -18,14 +19,54 @@ export default function PromoterScannerScreen(){
   const {sessionToken,user}=useAuth();
   const dark=useColorScheme()==='dark';
   const colors=useMemo(()=>({bg:dark?'#080b12':'#fff',card:dark?'#11151f':'#fafafa',border:dark?'#252b38':'#e5e7eb',text:dark?'#f9fafb':'#111827',sub:dark?'#9ca3af':'#6b7280',soft:dark?'#171c27':'#f9fafb'}),[dark]);
-  const [permission,requestPermission]=useCameraPermissions();const [locked,setLocked]=useState(false);const [working,setWorking]=useState(false);const [result,setResult]=useState<ScanResult|null>(null);const [scanCount,setScanCount]=useState(0);
+  const [permission,requestPermission,getPermission]=useCameraPermissions();const [locked,setLocked]=useState(false);const [working,setWorking]=useState(false);const [result,setResult]=useState<ScanResult|null>(null);const [scanCount,setScanCount]=useState(0);
   // Native camera callbacks can arrive before React commits setLocked(true).
   // The synchronous gate is authoritative; state only controls the UI.
   const scanGate=useRef(createTicketScanGate());
   const [scanGeneration,setScanGeneration]=useState(0);
+  const [cameraActive,setCameraActive]=useState(false);
+  const [permissionBusy,setPermissionBusy]=useState(false);
+  const [cameraError,setCameraError]=useState('');
+  const activeCamera=useRef(false);
+  const permitFocus=useRef(false);
+  const cameraCheck=useRef(0);
+  const permissionRequest=useRef(false);
+  // Only mount/scan while the route is focused and the app is active.
+  // Re-query the OS when returning from Settings before reactivating.
+  useFocusEffect(useCallback(()=>{
+    permitFocus.current=true;
+    const refresh=async()=>{
+      const generation=++cameraCheck.current;
+      activeCamera.current=false;setCameraActive(false);
+      if(AppState.currentState!=='active')return;
+      try{
+        const current=await getPermission();
+        if(permitFocus.current&&generation===cameraCheck.current&&AppState.currentState==='active'){
+          activeCamera.current=current.granted;setCameraActive(current.granted);
+        }
+      }catch{if(permitFocus.current&&generation===cameraCheck.current)setCameraError('Unable to check camera permission.');}
+    };
+    void refresh();
+    const listener=AppState.addEventListener('change',()=>void refresh());
+    return()=>{permitFocus.current=false;cameraCheck.current++;listener.remove();activeCamera.current=false;setCameraActive(false);};
+  },[getPermission]));
+  async function allowCamera(){
+    if(permissionRequest.current||!permission?.canAskAgain)return;
+    permissionRequest.current=true;setPermissionBusy(true);setCameraError('');
+    try{
+      const next=await requestPermission();
+      // Fence older permission reads. A foreground refresh handles prompts returning later.
+      if(permitFocus.current&&AppState.currentState==='active'){
+        cameraCheck.current++;activeCamera.current=next.granted;setCameraActive(next.granted);
+      }
+      if(!next.granted)setCameraError('Camera permission was not granted.');
+    }catch{setCameraError('Camera permission is unavailable.');}
+    finally{permissionRequest.current=false;setPermissionBusy(false);}
+  }
+
 
   async function handleScan({data}:{data:string}){
-    if(!eventId||!sessionToken||!scanGate.current.tryBegin(scanGeneration))return;
+    if(!activeCamera.current||AppState.currentState!=='active'||!permission?.granted||!eventId||!sessionToken||!scanGate.current.tryBegin(scanGeneration))return;
     setLocked(true);setWorking(true);setResult(null);
     try{
       const response=await apiRequest<ScanResult>('/api/check-in',{method:'POST',body:JSON.stringify({qrCode:data,eventId})},sessionToken);
@@ -45,12 +86,12 @@ export default function PromoterScannerScreen(){
   if(!user||!sessionToken)return <View style={[styles.screen,{backgroundColor:colors.bg}]}><SafeAreaView style={styles.center}><Text style={[styles.title,{color:colors.text}]}>Sign in required</Text></SafeAreaView></View>;
   if(!eventId)return <View style={[styles.screen,{backgroundColor:colors.bg}]}><SafeAreaView style={styles.center}><Text style={[styles.title,{color:colors.text}]}>Choose an event first</Text><Text style={[styles.copy,{color:colors.sub}]}>{user.role==='PROMOTER'?'Open an event and tap Scan tickets.':'Open Staff Scanner and choose one of your assigned events.'}</Text><Pressable style={styles.button} onPress={()=>router.replace(user.role==='PROMOTER'?'/promoter/events':'/staff')}><Text style={styles.buttonText}>{user.role==='PROMOTER'?'Open events':'Open staff scanner'}</Text></Pressable></SafeAreaView></View>;
   if(!permission)return <View style={[styles.screen,{backgroundColor:colors.bg}]}><SafeAreaView style={styles.center}><ActivityIndicator size="large" color="#7c3aed"/></SafeAreaView></View>;
-  if(!permission.granted)return <View style={[styles.screen,{backgroundColor:colors.bg}]}><SafeAreaView style={styles.center}><Text style={[styles.title,{color:colors.text}]}>Camera access needed</Text><Text style={[styles.copy,{color:colors.sub}]}>OutNow uses the camera to scan ticket QR codes at event check-in.</Text><Pressable style={styles.button} onPress={()=>void requestPermission()}><Text style={styles.buttonText}>Continue</Text></Pressable></SafeAreaView></View>;
+  if(!permission.granted)return <View style={[styles.screen,{backgroundColor:colors.bg}]}><SafeAreaView style={styles.center}><Text style={[styles.title,{color:colors.text}]}>Camera access needed</Text><Text style={[styles.copy,{color:colors.sub}]}>OutNow uses the camera to scan ticket QR codes at event check-in.</Text>{!!cameraError&&<Text style={[styles.copy,{color:colors.sub}]}>{cameraError}</Text>}<Pressable style={styles.button} disabled={permissionBusy} onPress={()=>permission.canAskAgain?void allowCamera():void openDeviceSettings()}><Text style={styles.buttonText}>{permissionBusy?'Checking…':permission.canAskAgain?'Allow camera':'Open device settings'}</Text></Pressable><Pressable onPress={goBackSafely} style={{padding:14}}><Text style={{color:colors.text,fontWeight:'800'}}>Go back</Text></Pressable></SafeAreaView></View>;
 
   const scanColor=result?(result.outcome==='VALID'?'#22c55e':result.outcome==='ALREADY_USED'?'#f59e0b':'#ef4444'):'#ffffff';
   const resultHeading=result?.outcome==='VALID'?'VALID TICKET':result?.outcome==='ALREADY_USED'?'ALREADY USED':'INVALID TICKET';
 
-  return <View style={[styles.screen,{backgroundColor:colors.bg}]}><SafeAreaView edges={['top']} style={styles.safe}><View style={styles.top}><Pressable style={[styles.circle,{borderColor:colors.border,backgroundColor:colors.soft}]} onPress={goBackSafely}><Text style={[styles.back,{color:colors.text}]}>‹</Text></Pressable><View style={{alignItems:'center'}}><Text style={[styles.topTitle,{color:colors.text}]}>{staffMode||user.role!=='PROMOTER'?'Staff Scanner':'Ticket Scanner'}</Text>{user.role!=='PROMOTER'&&<Text style={styles.staffLabel}>SCANNER ACCESS</Text>}</View><View style={[styles.countPill,{borderColor:colors.border,backgroundColor:colors.soft}]}><Text style={[styles.countText,{color:colors.text}]}>{scanCount}</Text></View></View><View style={styles.cameraWrap}><CameraView style={styles.camera} facing="back" barcodeScannerSettings={{barcodeTypes:['qr']}} onBarcodeScanned={locked?undefined:handleScan}/><View pointerEvents="none" style={styles.overlay}><View style={[styles.scanBox,{borderColor:scanColor}]}>{result&&!working&&<View style={[styles.scanState,result.outcome==='VALID'?styles.scanStateGood:styles.scanStateBad]}><Text style={styles.scanStateIcon}>{result.outcome==='VALID'?'✓':result.outcome==='ALREADY_USED'?'↺':'×'}</Text></View>}</View><Text style={styles.hint}>{working?'Checking ticket…':result?(result.outcome==='VALID'?'Entry approved':result.outcome==='ALREADY_USED'?'Already checked in':'Ticket not accepted'):'Place the ticket QR code inside the frame'}</Text></View></View><View style={styles.panel}>
+  return <View style={[styles.screen,{backgroundColor:colors.bg}]}><SafeAreaView edges={['top']} style={styles.safe}><View style={styles.top}><Pressable style={[styles.circle,{borderColor:colors.border,backgroundColor:colors.soft}]} onPress={goBackSafely}><Text style={[styles.back,{color:colors.text}]}>‹</Text></Pressable><View style={{alignItems:'center'}}><Text style={[styles.topTitle,{color:colors.text}]}>{staffMode||user.role!=='PROMOTER'?'Staff Scanner':'Ticket Scanner'}</Text>{user.role!=='PROMOTER'&&<Text style={styles.staffLabel}>SCANNER ACCESS</Text>}</View><View style={[styles.countPill,{borderColor:colors.border,backgroundColor:colors.soft}]}><Text style={[styles.countText,{color:colors.text}]}>{scanCount}</Text></View></View><View style={styles.cameraWrap}>{cameraActive&&permission.granted?<CameraView style={styles.camera} facing="back" barcodeScannerSettings={{barcodeTypes:['qr']}} onMountError={()=>{activeCamera.current=false;setCameraActive(false);setCameraError('Camera preview is unavailable. Return to the event and try again.');}} onBarcodeScanned={locked?undefined:handleScan}/>:<View style={[styles.camera,styles.center]}><Text style={{color:'#fff',textAlign:'center'}}>{cameraError||'Camera paused'}</Text></View>}<View pointerEvents="none" style={styles.overlay}><View style={[styles.scanBox,{borderColor:scanColor}]}>{result&&!working&&<View style={[styles.scanState,result.outcome==='VALID'?styles.scanStateGood:styles.scanStateBad]}><Text style={styles.scanStateIcon}>{result.outcome==='VALID'?'✓':result.outcome==='ALREADY_USED'?'↺':'×'}</Text></View>}</View><Text style={styles.hint}>{working?'Checking ticket…':result?(result.outcome==='VALID'?'Entry approved':result.outcome==='ALREADY_USED'?'Already checked in':'Ticket not accepted'):'Place the ticket QR code inside the frame'}</Text></View></View><View style={styles.panel}>
     {working?<View style={[styles.result,{borderColor:colors.border,backgroundColor:colors.card}]}><ActivityIndicator color="#7c3aed"/><Text style={[styles.copy,{color:colors.sub}]}>Checking ticket…</Text></View>:result?<View style={[styles.result,result.outcome==='VALID'?styles.good:styles.bad]}><Text style={[styles.resultTitle,result.outcome==='VALID'?styles.goodText:styles.badText]}>{resultHeading}</Text><Text style={styles.resultMessage}>{result.message||result.error}</Text>{result.ticket&&<><Text style={styles.person}>{result.ticket.attendeeName}</Text><Text style={styles.resultMessage}>{result.ticket.eventTitle}</Text><Text style={styles.resultMessage}>{result.ticket.ticketType} · {result.ticket.ticketNumber}</Text>{result.ticket.seat&&<View style={styles.seatBadge}><Text style={styles.seatBadgeLabel}>RESERVED SEAT</Text><Text style={styles.seatBadgeValue}>{seatLabel(result.ticket.seat)}</Text></View>}{result.outcome==='ALREADY_USED'&&<Text style={styles.resultMessage}>Original check-in: {result.checkIn?.checkedInAt?new Date(result.checkIn.checkedInAt).toLocaleString():'Recorded previously'}</Text>}</>}</View>:<View style={[styles.result,{borderColor:colors.border,backgroundColor:colors.card}]}><Text style={[styles.ready,{color:colors.text}]}>Ready to scan</Text><Text style={[styles.copy,{color:colors.sub}]}>Each active ticket can only be checked in once. Successful scans vibrate once; rejected scans vibrate twice.</Text></View>}
     {locked&&!working&&<Pressable style={[styles.button,result?.success&&styles.buttonGood]} onPress={scanNext}><Text style={styles.buttonText}>Scan next ticket</Text></Pressable>}
   </View></SafeAreaView></View>;

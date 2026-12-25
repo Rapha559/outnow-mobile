@@ -8,6 +8,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MerchantAccessGate, MerchantSecurity } from '@/components/merchant-access-gate';
 import { useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
+import { readLocationPermission } from '@/lib/user-location';
+import { canUsePermission, permissionGuidance } from '@/lib/native-permission-policy';
+import { openDeviceSettings } from '@/lib/device-settings';
 
 type TicketType = { id: string; name: string; price: number; remaining: number; maxPerOrder: number; active: boolean };
 type BoxOfficeData = {
@@ -115,6 +118,14 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
       setError('');
       const locationId = process.env.EXPO_PUBLIC_STRIPE_TERMINAL_LOCATION_ID || '';
       if (!locationId) throw new Error('Stripe Terminal location is not configured in this build.');
+      // The user explicitly chose Connect Tap to Pay. Do not initialize the
+      // reader SDK if the required foreground location permission is denied.
+      const permission = await readLocationPermission(true);
+      if (!canUsePermission(permission)) {
+        setReaderReady(false);
+        Alert.alert('Location for Tap to Pay', permissionGuidance('Location', permission), [{text:'Cancel',style:'cancel'},{text:'Open Settings',onPress:()=>void openDeviceSettings()}]);
+        return;
+      }
       const initialized = await initialize();
       if (initialized.error) throw new Error(initialized.error.message);
       const connectionStatus = await getConnectionStatus();

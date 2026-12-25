@@ -5,7 +5,8 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
-import { apiRequest } from '@/lib/api';
+import { API_BASE, apiRequest } from '@/lib/api';
+import { privateMediaSource } from '@/lib/private-media-source';
 import { pickAndUploadEventImage, pickAndUploadHeadlinerImage } from '@/lib/event-image-upload';
 import { ukEventEndToIso } from '@/lib/uk-event-date-time';
 import {MARKET_CONFIG,isCountry,nativeMoney,type SupportedCountry,type SellingCurrency} from '@/lib/international-market';
@@ -150,7 +151,7 @@ export default function CreateEventScreen() {
           tickets: seatingMode==='RESERVED'?[]:tickets.map(({ id: _id, ...ticket }) => ({...ticket,saleStarts:salesStart.trim(),saleEnds:salesEnd.trim()})),
         }),
       }, sessionToken);
-      if(seatingMode==='GENERAL_ADMISSION') router.replace('/promoter/events');
+      if(seatingMode==='GENERAL_ADMISSION') router.replace({pathname:'/promoter/event/[id]',params:{id:response.event.id}});
       else router.replace({pathname:'/promoter/event/[id]/seating',params:{id:response.event.id}});
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create event.'); }
     finally { setSubmitting(false); }
@@ -170,7 +171,7 @@ export default function CreateEventScreen() {
 
     <Section title="Event details"><Field label="Event title *" value={title} onChangeText={setTitle} placeholder="Summer Rooftop Party"/><Field label="Description *" value={description} onChangeText={setDescription} placeholder="Tell customers what to expect" multiline/><Field label="Age restriction" value={ageRestriction} onChangeText={setAgeRestriction} placeholder="18+ or all"/></Section>
 
-    <Section title="Headliner"><Field label="Headliner name" value={headlinerName} onChangeText={setHeadlinerName} placeholder="e.g. Burna Boy" maxLength={160}/><Text style={styles.helper}>The main artist, performer or featured act.</Text><View style={styles.headlinerRow}>{headlinerImageUrl ? <Image source={{uri:headlinerImageUrl}} style={styles.headlinerImage} contentFit="cover"/> : <View style={styles.headlinerFallback}><Text style={styles.headlinerFallbackText}>{headlinerName.trim().charAt(0).toUpperCase() || 'H'}</Text></View>}<View style={styles.headlinerActions}><Pressable disabled={uploadingHeadliner} style={styles.imageButton} onPress={() => void chooseHeadlinerImage()}>{uploadingHeadliner?<ActivityIndicator color="#7c3aed"/>:<Text style={styles.imageButtonText}>{headlinerImageUrl?'Replace headliner photo':'Choose headliner photo'}</Text>}</Pressable>{!!headlinerImageUrl&&<Pressable onPress={()=>setHeadlinerImageUrl('')}><Text style={styles.removeText}>Remove photo</Text></Pressable>}</View></View></Section>
+    <Section title="Headliner"><Field label="Headliner name" value={headlinerName} onChangeText={setHeadlinerName} placeholder="e.g. Burna Boy" maxLength={160}/><Text style={styles.helper}>The main artist, performer or featured act.</Text><View style={styles.headlinerRow}>{headlinerImageUrl ? <Image source={privateMediaSource(headlinerImageUrl,sessionToken,API_BASE)} cachePolicy="none" style={styles.headlinerImage} contentFit="cover"/> : <View style={styles.headlinerFallback}><Text style={styles.headlinerFallbackText}>{headlinerName.trim().charAt(0).toUpperCase() || 'H'}</Text></View>}<View style={styles.headlinerActions}><Pressable disabled={uploadingHeadliner} style={styles.imageButton} onPress={() => void chooseHeadlinerImage()}>{uploadingHeadliner?<ActivityIndicator color="#7c3aed"/>:<Text style={styles.imageButtonText}>{headlinerImageUrl?'Replace headliner photo':'Choose headliner photo'}</Text>}</Pressable>{!!headlinerImageUrl&&<Pressable onPress={()=>setHeadlinerImageUrl('')}><Text style={styles.removeText}>Remove photo</Text></Pressable>}</View></View></Section>
 
     <Section title="Category">{loadingCategories?<ActivityIndicator color="#7c3aed"/>:<View style={styles.chips}>{categories.map((item)=><Pressable key={item.id} onPress={()=>setCategory(item.slug)} style={[styles.chip,category===item.slug&&styles.chipSelected]}><Text style={[styles.chipText,category===item.slug&&styles.chipTextSelected]}>{item.name}</Text></Pressable>)}</View>}</Section>
     <Section title="Venue country & currency">
@@ -204,7 +205,7 @@ export default function CreateEventScreen() {
     </Section>
     <Section title="Date & time"><Text style={styles.helper}>Event times are local to the venue: {venueZone}. Dates are converted securely before saving.</Text><Field label="Event date *" value={eventDate} onChangeText={setEventDate} placeholder="YYYY-MM-DD"/><View style={styles.twoCol}><View style={styles.flex}><Field label="Start *" value={startTime} onChangeText={setStartTime} placeholder="19:30"/></View><View style={styles.flex}><Field label="Doors" value={doorsOpenTime} onChangeText={setDoorsOpenTime} placeholder="18:30"/></View></View><Field label="End time" value={endTime} onChangeText={setEndTime} placeholder="23:30"/><Field label="End date (optional)" value={endDate} onChangeText={setEndDate} placeholder="YYYY-MM-DD"/><Text style={styles.helper}>Leave the end date blank to use the next day when the end time is earlier than the start time.</Text></Section>
     <Section title="Venue & location"><Field label="Venue *" value={venue} onChangeText={setVenue} placeholder="Venue name"/><Field label="Address *" value={address} onChangeText={setAddress} placeholder="Street address"/><View style={styles.twoCol}><View style={styles.flex}><Field label="City *" value={city} onChangeText={setCity} placeholder="London"/></View><View style={styles.flex}><Field label="Postcode *" value={postcode} onChangeText={setPostcode} placeholder="SW1A 1AA"/></View></View></Section>
-    <Section title="Cover image">{!!image&&<Image source={{uri:image}} style={styles.coverPreview} contentFit="cover"/>}<Pressable disabled={uploadingImage} style={styles.imageButton} onPress={() => void chooseImage()}>{uploadingImage?<ActivityIndicator color="#7c3aed"/>:<Text style={styles.imageButtonText}>{image?'Replace cover photo':'Choose cover photo from phone'}</Text>}</Pressable>{image?<Text style={styles.uploaded}>✓ Cover photo uploaded securely</Text>:<Text style={styles.helper}>JPG, PNG or WEBP, up to 10 MB.</Text>}</Section>
+    <Section title="Cover image">{!!image&&<Image source={privateMediaSource(image,sessionToken,API_BASE)} cachePolicy="none" style={styles.coverPreview} contentFit="cover"/>}<Pressable disabled={uploadingImage} style={styles.imageButton} onPress={() => void chooseImage()}>{uploadingImage?<ActivityIndicator color="#7c3aed"/>:<Text style={styles.imageButtonText}>{image?'Replace cover photo':'Choose cover photo from phone'}</Text>}</Pressable>{image?<Text style={styles.uploaded}>✓ Cover photo uploaded securely — preview awaits automated safety checks</Text>:<Text style={styles.helper}>JPG, PNG or WEBP, up to 10 MB.</Text>}</Section>
 
     <Section title="Seating & ticketing">
       <Text style={styles.helper}>General admission uses ticket quantities. Reserved and mixed events create seat tickets from your saved seating template and take you straight to section pricing.</Text>

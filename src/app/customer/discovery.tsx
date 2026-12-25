@@ -1,13 +1,13 @@
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import { useAuth } from '@/context/auth-context';
 import { API_BASE, apiRequest } from '@/lib/api';
 
 type EventItem={id:string;title:string;date:string;venue:string;location:string;image?:string|null;category:string;price:number|null;promoterName?:string};
-type DiscoveryResponse={success:true;likedEvents:EventItem[];recentEvents:EventItem[];recommended:EventItem[];nearby:EventItem[];preferredLocation:string|null};
+type DiscoveryResponse={success:true;personalizedRecommendations?:boolean;likedEvents:EventItem[];recentEvents:EventItem[];recommended:EventItem[];nearby:EventItem[];preferredLocation:string|null};
 
 function imageUrl(value?:string|null){const clean=String(value||'').trim();if(!clean)return `${API_BASE}/images/event-placeholder.jpg`;if(/^https:\/\/res\.cloudinary\.com\//i.test(clean))return `${API_BASE}/api/mobile/media/image?url=${encodeURIComponent(clean)}`;return clean;}
 function dateLabel(value:string){const d=new Date(value);return Number.isNaN(d.getTime())?value:new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'}).format(d);}
@@ -15,15 +15,15 @@ function dateLabel(value:string){const d=new Date(value);return Number.isNaN(d.g
 export default function DiscoveryLibrary(){
   const {sessionToken,user}=useAuth();const [data,setData]=useState<DiscoveryResponse|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
   const load=useCallback(async()=>{if(!sessionToken){setLoading(false);return;}try{setLoading(true);setError('');setData(await apiRequest<DiscoveryResponse>('/api/mobile/social/discovery',{},sessionToken));}catch(err){setError(err instanceof Error?err.message:'Unable to load your discovery library.');}finally{setLoading(false);}},[sessionToken]);
-  useEffect(()=>{void load();},[load]);
+  useFocusEffect(useCallback(()=>{void load();},[load]));
   if(!user)return <View style={styles.screen}><SafeAreaView style={styles.center}><Text style={styles.title}>Your discovery</Text><Text style={styles.copy}>Sign in to save events and get personalised recommendations.</Text><Pressable style={styles.primary} onPress={()=>router.replace('/login')}><Text style={styles.primaryText}>Sign in</Text></Pressable></SafeAreaView></View>;
   return <View style={styles.screen}><SafeAreaView edges={['top']} style={{flex:1}}><View style={styles.top}><Pressable style={styles.back} onPress={()=>router.back()}><Text style={styles.backText}>‹</Text></Pressable><Text style={styles.topTitle}>Your discovery</Text><View style={{width:40}}/></View><ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.eyebrow}>PERSONALISED FOR YOU</Text><Text style={styles.title}>Saved & discovery</Text><Text style={styles.copy}>Your likes, recently viewed events and recommendations all in one place.</Text>
+    <Text style={styles.eyebrow}>DISCOVER EVENTS</Text><Text style={styles.title}>Saved & discovery</Text><Text style={styles.copy}>Your saved events and suggestions, based on your privacy choices.</Text>
     {loading?<View style={styles.centerBox}><ActivityIndicator size="large" color="#7c3aed"/></View>:error?<View style={styles.centerBox}><Text style={styles.error}>{error}</Text><Pressable style={styles.secondary} onPress={()=>void load()}><Text style={styles.secondaryText}>Try again</Text></Pressable></View>:<>
       <Section title="Liked events" subtitle="Events you saved" events={data?.likedEvents||[]}/>
-      <Section title="Recently viewed" subtitle="Pick up where you left off" events={data?.recentEvents||[]}/>
-      <Section title="Recommended for you" subtitle="Based on your likes, views, purchases and follows" events={data?.recommended||[]}/>
-      <Section title={data?.preferredLocation?`Popular around ${data.preferredLocation}`:'Nearby & popular'} subtitle="Location-aware picks based on places you explore" events={data?.nearby||[]}/>
+      {data?.personalizedRecommendations && <Section title="Recently viewed" subtitle="Pick up where you left off" events={data?.recentEvents||[]}/> }
+      <Section title={data?.personalizedRecommendations ? "Recommended for you" : "Popular events"} subtitle={data?.personalizedRecommendations ? "Based on your likes, views and follows" : "General suggestions, not based on your activity"} events={data?.recommended||[]}/>
+      {data?.personalizedRecommendations && <Section title={data?.preferredLocation?`Popular around ${data.preferredLocation}`:'Nearby & popular'} subtitle="Location-aware picks based on places you explore" events={data?.nearby||[]}/>}
     </>}
     <View style={{height:60}}/>
   </ScrollView></SafeAreaView></View>;

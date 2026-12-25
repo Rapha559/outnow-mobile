@@ -25,6 +25,7 @@ export async function startAppleAuth(input:{mode:AppleMode;role?:AppleRole;busin
       role:input.role||'CUSTOMER',
       ...(input.mode==='signup'&&input.role==='PROMOTER'?{businessCountry:input.businessCountry}:{}),
       identityToken:credential.identityToken,
+      authorizationCode:credential.authorizationCode||undefined,
       appleUser:credential.user,
       email:credential.email||undefined,
       firstName:credential.fullName?.givenName||undefined,

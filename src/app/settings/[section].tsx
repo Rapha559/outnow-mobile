@@ -1,12 +1,16 @@
+import { Image } from 'expo-image';
+import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NigeriaFinancePanel } from '@/components/nigeria-finance-panel';
 import { useAuth } from '@/context/auth-context';
-import { apiRequest } from '@/lib/api';
+import { API_BASE, apiRequest } from '@/lib/api';
+import { privateMediaSource } from '@/lib/private-media-source';
+import {contentReviewStatusMessage,type ContentReviewStatus} from '@/lib/content-review-status';
 import { pickAndUploadBusinessLogo } from '@/lib/event-image-upload';
 
 const SITE = 'https://www.outnowtickets.com';
@@ -20,7 +24,7 @@ type SettingsResponse = {
     orderAlerts: boolean; refundAlerts: boolean; cancellationAlerts: boolean; defaultRefundPolicy: string; defaultTicketTaxTreatment: string;
   };
   promoter: null | {
-    businessName: string; businessCountry?: string; description: string; website: string; logoUrl: string; isVerified: boolean; stripeConnected: boolean;
+    businessName: string; moderation?:ContentReviewStatus|null; businessCountry?: string; description: string; website: string; logoUrl: string; isVerified: boolean; stripeConnected: boolean;
     stripeOnboardingDone: boolean; stripeChargesEnabled: boolean; stripePayoutsEnabled: boolean; sellerDetailsConfirmed: boolean;
     sellerLegalName: string; taxResidence: string; vatRegistered: boolean; vatNumber: string;
   };
@@ -54,7 +58,7 @@ export default function SettingsSectionScreen() {
   const [pushNotifications, setPushNotifications] = useState(true);
   const [eventReminders, setEventReminders] = useState(true);
   const [marketingEmails, setMarketingEmails] = useState(false);
-  const [personalizedRecommendations, setPersonalizedRecommendations] = useState(true);
+  const [personalizedRecommendations, setPersonalizedRecommendations] = useState(false);
   const [shareAnonymousAnalytics, setShareAnonymousAnalytics] = useState(false);
   const [orderAlerts, setOrderAlerts] = useState(true);
   const [refundAlerts, setRefundAlerts] = useState(true);
@@ -67,6 +71,7 @@ export default function SettingsSectionScreen() {
   const [securityEvents, setSecurityEvents] = useState<SecurityEvent[]>([]);
   const [deletionRequest, setDeletionRequest] = useState<AccountState['deletionRequest']>(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deletionReceipt, setDeletionReceipt] = useState('');
 
   const load = useCallback(async () => {
     if (!sessionToken) { setLoading(false); return; }
@@ -77,7 +82,7 @@ export default function SettingsSectionScreen() {
       setName(next.account.name || ''); setPhone(next.account.phone || '');
       setBusinessName(next.promoter?.businessName || ''); setBusinessDescription(next.promoter?.description || ''); setWebsite(next.promoter?.website || ''); setLogoUrl(next.promoter?.logoUrl || '');
       setEmailNotifications(next.notifications.emailNotifications); setPushNotifications(next.notifications.pushNotifications); setEventReminders(next.notifications.eventReminders);
-      setMarketingEmails(next.notifications.marketingEmails); setPersonalizedRecommendations(next.notifications.personalizedRecommendations ?? true); setShareAnonymousAnalytics(next.notifications.shareAnonymousAnalytics ?? false);
+      setMarketingEmails(next.notifications.marketingEmails); setPersonalizedRecommendations(next.notifications.personalizedRecommendations ?? false); setShareAnonymousAnalytics(next.notifications.shareAnonymousAnalytics ?? false);
       setOrderAlerts(next.notifications.orderAlerts); setRefundAlerts(next.notifications.refundAlerts); setCancellationAlerts(next.notifications.cancellationAlerts);
       setDefaultRefundPolicy(next.notifications.defaultRefundPolicy); setDefaultTicketTaxTreatment(next.notifications.defaultTicketTaxTreatment);
       if (section === 'security-alerts') {
@@ -98,8 +103,8 @@ export default function SettingsSectionScreen() {
     if (!sessionToken) return;
     try {
       setSaving(true); setError(''); setMessage('');
-      await apiRequest('/api/mobile/settings', { method: 'PATCH', body: JSON.stringify(body) }, sessionToken);
-      await refreshUser(); setMessage(successMessage); await load();
+      const result=await apiRequest<{message?:string;reviewMode?:string}>('/api/mobile/settings', { method: 'PATCH', body: JSON.stringify(body) }, sessionToken);
+      await refreshUser(); setMessage(result.reviewMode==="REVIEW_REQUIRED" ? result.message||"Submitted for moderation." : successMessage); await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to save settings.'); }
     finally { setSaving(false); }
   }
@@ -130,9 +135,13 @@ export default function SettingsSectionScreen() {
     if (!sessionToken) return;
     try {
       setSaving(true); setError(''); setMessage('');
-      const result = await apiRequest<{ success: true; message: string }>('/api/mobile/settings/account', {
+      const result = await apiRequest<{ success: true; message: string; receipt?: string }>('/api/mobile/settings/account', {
         method: 'POST', body: JSON.stringify({ action, confirmation: deleteConfirmation }),
       }, sessionToken);
+      if (result.receipt) {
+        setDeletionReceipt(result.receipt);
+        try { await SecureStore.setItemAsync('outnow.deletion-receipt', result.receipt); } catch { /* receipt remains selectable on screen */ }
+      }
       setDeleteConfirmation(''); setMessage(result.message); await load();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update account controls.'); }
     finally { setSaving(false); }
@@ -153,8 +162,10 @@ export default function SettingsSectionScreen() {
     {section === 'personal' && <Card><Field label="Full name" value={name} onChangeText={setName} placeholder="Your name" /><Field label="Email" value={data?.account.email || user.email} editable={false} /><Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="Optional phone number" /><Helper>Email changes require verification and are not editable here.</Helper><SaveButton saving={saving} label="Save personal details" onPress={() => void patch({ name, phone }, 'Personal details updated.')} /></Card>}
 
     {section === 'business' && <Card>
+      <Helper>Public profile changes require moderation. Your approved profile stays visible until approval.</Helper>
+      {!!data?.promoter?.moderation&&<Helper>{contentReviewStatusMessage(data.promoter.moderation)}</Helper>}
       <Text style={styles.label}>Business logo</Text>
-      <View style={styles.logoRow}>{logoUrl ? <Image source={{ uri: logoUrl }} style={styles.logo} resizeMode="cover" /> : <View style={styles.logoFallback}><Text style={styles.logoFallbackText}>{businessName.trim().charAt(0).toUpperCase() || 'O'}</Text></View>}<View style={{flex:1,gap:8}}><Pressable style={styles.secondary} disabled={uploadingLogo} onPress={() => void chooseLogo()}>{uploadingLogo ? <ActivityIndicator color="#7c3aed" /> : <Text style={styles.secondaryText}>{logoUrl ? 'Replace logo' : 'Choose logo'}</Text>}</Pressable>{!!logoUrl && <Pressable onPress={() => setLogoUrl('')}><Text style={styles.destructiveText}>Remove logo</Text></Pressable>}</View></View>
+      <View style={styles.logoRow}>{logoUrl ? <Image source={privateMediaSource(logoUrl,sessionToken,API_BASE)} cachePolicy="none" style={styles.logo} contentFit="cover" /> : <View style={styles.logoFallback}><Text style={styles.logoFallbackText}>{businessName.trim().charAt(0).toUpperCase() || 'O'}</Text></View>}<View style={{flex:1,gap:8}}><Pressable style={styles.secondary} disabled={uploadingLogo} onPress={() => void chooseLogo()}>{uploadingLogo ? <ActivityIndicator color="#7c3aed" /> : <Text style={styles.secondaryText}>{logoUrl ? 'Replace logo' : 'Choose logo'}</Text>}</Pressable>{!!logoUrl && <Pressable onPress={() => setLogoUrl('')}><Text style={styles.destructiveText}>Remove logo</Text></Pressable>}</View></View>
       <Field label="Business / organiser name" value={businessName} onChangeText={setBusinessName} placeholder="Your organisation" />
       <Field label="Business description" value={businessDescription} onChangeText={setBusinessDescription} multiline placeholder="Tell customers about your organisation" />
       <Field label="Website" value={website} onChangeText={setWebsite} keyboardType="url" autoCapitalize="none" placeholder="https://example.com" />
@@ -166,7 +177,7 @@ export default function SettingsSectionScreen() {
 
     {section === 'event-defaults' && <Card><Text style={styles.label}>Default refund policy</Text><ChoiceRow value={defaultRefundPolicy} onChange={setDefaultRefundPolicy} choices={[['NO_POLICY','Until event'],['NO_REFUNDS','No refunds'],['24_HOURS','24h'],['48_HOURS','48h'],['72_HOURS','72h']]} /><Text style={[styles.label,{marginTop:18}]}>Default UK ticket VAT treatment</Text><ChoiceRow value={defaultTicketTaxTreatment} onChange={setDefaultTicketTaxTreatment} choices={[['UK_STANDARD','Standard'],['UK_EXEMPT','Exempt']]} /><Helper>New events will automatically start with these settings. You can still change them before submitting an event.</Helper><SaveButton saving={saving} label="Save event defaults" onPress={() => void patch({ defaultRefundPolicy, defaultTicketTaxTreatment }, 'Event defaults updated.')} /></Card>}
 
-    {section === 'audience-privacy' && <Card><Toggle label="Marketing emails" subtitle="Recommendations, releases and OutNow news" value={marketingEmails} onValueChange={setMarketingEmails} /><Toggle label="Personalised recommendations" subtitle="Use your activity to improve event suggestions" value={personalizedRecommendations} onValueChange={setPersonalizedRecommendations} /><Toggle label="Anonymous app analytics" subtitle="Share anonymous usage data to improve OutNow" value={shareAnonymousAnalytics} onValueChange={setShareAnonymousAnalytics} /><SaveButton saving={saving} label="Save privacy choices" onPress={() => void patch({ marketingEmails, personalizedRecommendations, shareAnonymousAnalytics }, 'Privacy choices updated.')} /><Menu label="Privacy policy" subtitle="How OutNow handles your data" onPress={() => void WebBrowser.openBrowserAsync(`${SITE}/privacy`)} /><Menu label="Terms & conditions" subtitle="Account and ticketing terms" onPress={() => void WebBrowser.openBrowserAsync(`${SITE}/terms`)} /></Card>}
+    {section === 'audience-privacy' && <Card><Toggle label="Marketing emails" subtitle="Recommendations, releases and OutNow news" value={marketingEmails} onValueChange={setMarketingEmails} /><Toggle label="Personalised recommendations" subtitle="Use your activity to improve event suggestions" value={personalizedRecommendations} onValueChange={setPersonalizedRecommendations} /><Toggle label="Optional usage analytics" subtitle="Allow account-linked event usage records for aggregated service metrics" value={shareAnonymousAnalytics} onValueChange={setShareAnonymousAnalytics} /><SaveButton saving={saving} label="Save privacy choices" onPress={() => void patch({ marketingEmails, personalizedRecommendations, shareAnonymousAnalytics, privacyConsentVersion: 1 }, 'Privacy choices updated.')} /><Menu label="Privacy policy" subtitle="How OutNow handles your data" onPress={() => void WebBrowser.openBrowserAsync(`${SITE}/privacy`)} /><Menu label="Terms & conditions" subtitle="Account and ticketing terms" onPress={() => void WebBrowser.openBrowserAsync(`${SITE}/terms`)} /></Card>}
 
     {section === 'payments-payouts' && data?.promoter?.businessCountry==='NG' && <><NigeriaFinancePanel bankOnly/><Pressable style={styles.primary} onPress={()=>router.push('/promoter/payouts')}><Text style={styles.primaryText}>Open NGN payouts</Text></Pressable></>}
     {section === 'payments-payouts' && data?.promoter?.businessCountry && data.promoter.businessCountry!=='NG' && <Card><Status label="Stripe connected" ok={Boolean(data?.promoter?.stripeConnected)} yes="Connected" no="Not connected" /><Status label="Onboarding" ok={Boolean(data?.promoter?.stripeOnboardingDone)} yes="Complete" no="Incomplete" /><Status label="Taxpayer info" ok={Boolean(data?.promoter?.sellerDetailsConfirmed)} yes="Completed" no="Incomplete" /><Status label="Charges enabled" ok={Boolean(data?.promoter?.stripeChargesEnabled)} yes="Enabled" no="Action needed" /><Status label="Payouts enabled" ok={Boolean(data?.promoter?.stripePayoutsEnabled)} yes="Enabled" no="Action needed" /><Pressable style={styles.primary} onPress={() => router.push('/promoter/payouts')}><Text style={styles.primaryText}>Open payouts & Stripe</Text></Pressable></Card>}
@@ -180,7 +191,10 @@ export default function SettingsSectionScreen() {
     {section === 'account-controls' && <Card>
       <Menu label="Help & support" subtitle="Get help with your account" onPress={() => void WebBrowser.openBrowserAsync(`${SITE}/help`)} />
       <Menu label="Contact OutNow" subtitle="Contact the support team" onPress={() => void WebBrowser.openBrowserAsync(`${SITE}/contact`)} />
-      {deletionRequest?.status === 'PENDING' ? <View style={styles.dangerBox}><Text style={styles.dangerTitle}>Deletion request pending</Text><Text style={styles.dangerCopy}>Requested {new Date(deletionRequest.requestedAt).toLocaleString('en-GB')}. Your account remains active while the request is reviewed.</Text><Pressable disabled={saving} style={styles.secondary} onPress={() => void accountAction('cancel-deletion')}><Text style={styles.secondaryText}>Cancel deletion request</Text></Pressable></View> : <View style={styles.dangerBox}><Text style={styles.dangerTitle}>Request account deletion</Text><Text style={styles.dangerCopy}>This submits a permanent account-closure request. Type DELETE below to confirm. Your account is not deleted immediately.</Text><Field label="Confirmation" value={deleteConfirmation} onChangeText={setDeleteConfirmation} autoCapitalize="characters" placeholder="Type DELETE" /><Pressable disabled={saving || deleteConfirmation.trim().toUpperCase() !== 'DELETE'} style={[styles.dangerButton,(saving || deleteConfirmation.trim().toUpperCase() !== 'DELETE')&&styles.disabled]} onPress={() => void accountAction('request-deletion')}><Text style={styles.dangerButtonText}>Submit deletion request</Text></Pressable></View>}
+      {deletionRequest?.status === 'PENDING' ? <View style={styles.dangerBox}><Text style={styles.dangerTitle}>Deletion request pending</Text><Text style={styles.dangerCopy}>Requested {new Date(deletionRequest.requestedAt).toLocaleString('en-GB')}. Your account remains active during review. We aim to complete requests within 30 days; contact support if more time is needed.</Text><Pressable disabled={saving} style={styles.secondary} onPress={() => void accountAction('cancel-deletion')}><Text style={styles.secondaryText}>Cancel deletion request</Text></Pressable></View> : <View style={styles.dangerBox}><Text style={styles.dangerTitle}>Request account deletion</Text><Text style={styles.dangerCopy}>This requests permanent closure and deletion of unnecessary personal data. We aim to complete review within 30 days. Required financial, safety and legal records may be retained. Resolve outstanding tickets, refunds or promoter obligations before closing. Type DELETE to confirm.</Text><Field label="Confirmation" value={deleteConfirmation} onChangeText={setDeleteConfirmation} autoCapitalize="characters" placeholder="Type DELETE" /><Pressable disabled={saving || deleteConfirmation.trim().toUpperCase() !== 'DELETE'} style={[styles.dangerButton,(saving || deleteConfirmation.trim().toUpperCase() !== 'DELETE')&&styles.disabled]} onPress={() => void accountAction('request-deletion')}><Text style={styles.dangerButtonText}>Submit deletion request</Text></Pressable></View>}
+      {deletionReceipt ? <View><Text style={styles.label}>Private deletion receipt — keep a copy</Text><Text selectable style={styles.dangerCopy}>{deletionReceipt}</Text></View> : null}
+      {deletionRequest?.status === 'PENDING' && !deletionReceipt ? <View><Helper>Lost your receipt? Type DELETE to generate a replacement without restarting your request.</Helper><Field label="Confirmation" value={deleteConfirmation} onChangeText={setDeleteConfirmation} autoCapitalize="characters" placeholder="Type DELETE" /><Pressable disabled={saving || deleteConfirmation.trim().toUpperCase() !== 'DELETE'} style={styles.secondary} onPress={() => void accountAction('request-deletion')}><Text style={styles.secondaryText}>Replace status receipt</Text></Pressable></View> : null}
+      <Menu label="Check deletion status" subtitle="Available after sign-out with your private receipt" onPress={() => router.push('/account-deletion-status' as never)} />
       <Pressable style={styles.signOut} onPress={() => void signOut()}><Text style={styles.signOutText}>Sign out</Text></Pressable>
     </Card>}
 

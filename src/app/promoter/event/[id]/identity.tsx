@@ -5,7 +5,9 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/context/auth-context';
-import { apiRequest } from '@/lib/api';
+import { API_BASE, apiRequest } from '@/lib/api';
+import { privateMediaSource } from '@/lib/private-media-source';
+import {contentReviewStatusMessage,type ContentReviewStatus} from '@/lib/content-review-status';
 import { pickAndUploadHeadlinerImage } from '@/lib/event-image-upload';
 
 type IdentityData = {
@@ -14,6 +16,7 @@ type IdentityData = {
   headlinerName: string;
   headlinerImageUrl: string;
   message?: string;
+  moderation?: ContentReviewStatus|null;
 };
 
 export default function EventIdentityScreen() {
@@ -30,6 +33,7 @@ export default function EventIdentityScreen() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [moderation,setModeration]=useState<ContentReviewStatus|null>(null);
 
   const load = useCallback(async () => {
     if (!id || !sessionToken) return;
@@ -37,6 +41,7 @@ export default function EventIdentityScreen() {
       setLoading(true);
       setError('');
       const data = await apiRequest<IdentityData>(`/api/mobile/promoter/events/${id}/headliner`, {}, sessionToken);
+      setModeration(data.moderation||null);
       setOrganiserName(data.organiserName || '');
       setHeadlinerName(data.headlinerName || '');
       setHeadlinerImageUrl(data.headlinerImageUrl || '');
@@ -58,7 +63,7 @@ export default function EventIdentityScreen() {
       const uploaded = await pickAndUploadHeadlinerImage(sessionToken);
       if (uploaded) {
         setHeadlinerImageUrl(uploaded.url);
-        setMessage('Photo uploaded. Save changes to publish it.');
+        setMessage('Photo uploaded. Save changes to submit them.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to upload headliner photo.');
@@ -85,6 +90,7 @@ export default function EventIdentityScreen() {
         },
         sessionToken,
       );
+      setModeration(data.moderation||null);
       setOrganiserName(data.organiserName || '');
       setHeadlinerName(data.headlinerName || '');
       setHeadlinerImageUrl(data.headlinerImageUrl || '');
@@ -109,9 +115,10 @@ export default function EventIdentityScreen() {
           <View style={{ width: 40 }} />
         </View>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {!!moderation&&<Text accessibilityLiveRegion="polite" style={styles.copy}>{contentReviewStatusMessage(moderation)}</Text>}
           <Text style={styles.eyebrow}>PUBLIC EVENT IDENTITY</Text>
           <Text style={styles.title}>Who is behind the event?</Text>
-          <Text style={styles.copy}>These details appear on the customer event page and can be updated without an admin review.</Text>
+          <Text style={styles.copy}>Changes to published event details require moderation. Your approved details remain visible until approval.</Text>
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Organiser</Text>
@@ -126,7 +133,7 @@ export default function EventIdentityScreen() {
             <TextInput value={headlinerName} onChangeText={setHeadlinerName} maxLength={160} placeholder="e.g. Burna Boy" placeholderTextColor={dark ? "#a99bbd" : "#9ca3af"} style={styles.input} />
             <View style={styles.photoRow}>
               {headlinerImageUrl ? (
-                <Image source={{ uri: headlinerImageUrl }} style={styles.photo} contentFit="cover" />
+                <Image source={privateMediaSource(headlinerImageUrl,sessionToken,API_BASE)} cachePolicy="none" style={styles.photo} contentFit="cover" />
               ) : (
                 <View style={styles.photoFallback}><Text style={styles.initial}>{headlinerName.trim().charAt(0).toUpperCase() || 'H'}</Text></View>
               )}
@@ -134,7 +141,7 @@ export default function EventIdentityScreen() {
                 <Pressable disabled={uploading || saving} style={styles.outlineButton} onPress={() => void choosePhoto()}>
                   {uploading ? <ActivityIndicator color={dark ? "#c4b5fd" : "#7c3aed"} /> : <Text style={styles.outlineText}>{headlinerImageUrl ? 'Replace photo' : 'Choose photo'}</Text>}
                 </Pressable>
-                {!!headlinerImageUrl && <Pressable disabled={saving} onPress={() => { setHeadlinerImageUrl(''); setMessage('Photo removed. Save changes to publish it.'); }}><Text style={styles.remove}>Remove photo</Text></Pressable>}
+                {!!headlinerImageUrl && <Pressable disabled={saving} onPress={() => { setHeadlinerImageUrl(''); setMessage('Photo removed. Save changes to submit them.'); }}><Text style={styles.remove}>Remove photo</Text></Pressable>}
               </View>
             </View>
           </View>
