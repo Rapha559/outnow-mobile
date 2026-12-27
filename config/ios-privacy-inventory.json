@@ -293,7 +293,7 @@
       "NSPrivacyCollectedDataTypePurposes": [
         "NSPrivacyCollectedDataTypePurposeAppFunctionality"
       ],
-      "reason": "Organiser balances, revenue, tax, payouts, refunds and early payout applications."
+      "reason": "Organiser balances, revenue, tax, payouts, refunds, early payout applications and requested evidence for missing GBP payouts."
     },
     {
       "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhotosorVideos",
@@ -302,7 +302,7 @@
       "NSPrivacyCollectedDataTypePurposes": [
         "NSPrivacyCollectedDataTypePurposeAppFunctionality"
       ],
-      "reason": "User-selected event and profile media uploaded to Cloudinary."
+      "reason": "User-selected event and profile media uploaded to Cloudinary. Requested payout evidence images go separately to the private OutNow payout support service."
     },
     {
       "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
@@ -311,7 +311,7 @@
       "NSPrivacyCollectedDataTypePurposes": [
         "NSPrivacyCollectedDataTypePurposeAppFunctionality"
       ],
-      "reason": "Event descriptions, reviews, moderation reports, profile and event data."
+      "reason": "Event descriptions, reviews, moderation reports, profile and event data, missing-payout reports and requested documents."
     },
     {
       "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCustomerSupport",
