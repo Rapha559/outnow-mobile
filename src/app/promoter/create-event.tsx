@@ -1,9 +1,11 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import SeatingTemplateLibrary from '@/components/seating-template-library';
+import { draftTemplate, type SeatingTemplate } from '@/lib/seating-templates';
 import { useAuth } from '@/context/auth-context';
 import { API_BASE, apiRequest } from '@/lib/api';
 import { privateMediaSource } from '@/lib/private-media-source';
@@ -15,7 +17,6 @@ type Category = { id: string; name: string; slug: string };
 type TicketDraft = { id: string; name: string; description: string; price: string; quantity: string; maxPerOrder: string };
 type TaxProfile = { vatRegistered: boolean; vatNumber: string | null };
 type SeatingMode = 'GENERAL_ADMISSION' | 'RESERVED' | 'MIXED';
-type SeatingTemplate = { id: string; name: string; venueName: string | null; city: string | null; sectionCount: number; seatCount: number };
 type EventSetup = { success: true; country: SupportedCountry; pricingCurrency:SellingCurrency; venueTimeZone:string; categories: Category[]; taxProfile: TaxProfile; seatingTemplates: SeatingTemplate[] };
 type SettingsDefaults = { success: true; notifications: { defaultRefundPolicy: string; defaultTicketTaxTreatment: string } };
 type TaxTreatment = 'UK_STANDARD' | 'UK_REDUCED' | 'UK_ZERO' | 'UK_EXEMPT';
@@ -70,6 +71,8 @@ export default function CreateEventScreen() {
   const [taxQualificationConfirmed,setTaxQualificationConfirmed]=useState(false);
   const [tickets, setTickets] = useState<TicketDraft[]>([newTicket()]);
   const [seatingMode, setSeatingMode] = useState<SeatingMode>('GENERAL_ADMISSION');
+  const { template: requestedTemplate } = useLocalSearchParams<{ template?: string }>();
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [seatingTemplateId, setSeatingTemplateId] = useState('');
   const [salesStart, setSalesStart] = useState('');
   const [salesEnd, setSalesEnd] = useState('');
@@ -81,11 +84,20 @@ export default function CreateEventScreen() {
 
   useEffect(() => {
     if (!sessionToken || user?.role !== 'PROMOTER') { setLoadingCategories(false); return; }
+    let ignore = false;
     Promise.all([
       apiRequest<EventSetup>('/api/mobile/promoter/events', {}, sessionToken),
       apiRequest<SettingsDefaults>('/api/mobile/settings', {}, sessionToken).catch(() => null),
     ])
       .then(([eventData, settings]) => {
+        if (ignore) return;
+        const saved = draftTemplate(eventData.seatingTemplates || [], eventData.country, requestedTemplate);
+        if (saved) {
+          setSeatingMode('RESERVED');
+          setSeatingTemplateId(saved.id);
+        } else if (requestedTemplate) {
+          setError('This template is unavailable. Choose another layout before creating your event.');
+        }
         setCategories(eventData.categories || []);
         const registeredCountry=isCountry(eventData.country)?eventData.country:'GB';
         setBusinessCountry(registeredCountry);
@@ -100,9 +112,10 @@ export default function CreateEventScreen() {
         if(eventData.taxProfile?.vatRegistered&&savedTreatment&&TAX_OPTIONS.some((item)=>item.value===savedTreatment)) setTicketTaxTreatment(savedTreatment);
         else setTicketTaxTreatment('UK_STANDARD');
       })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load event setup.'))
-      .finally(() => setLoadingCategories(false));
-  }, [sessionToken, user?.role]);
+      .catch((err) => { if (!ignore) setError(err instanceof Error ? err.message : 'Unable to load event setup.'); })
+      .finally(() => { if (!ignore) setLoadingCategories(false); });
+    return () => { ignore = true; };
+  }, [sessionToken, user?.role, requestedTemplate]);
 
   async function chooseImage() {
     if (!sessionToken) return;
@@ -128,7 +141,7 @@ export default function CreateEventScreen() {
     if (pricingCurrency==='NGN' && tickets.some(ticket=>Number(ticket.price)>0)){setError('Paid NGN events are on hold. Submit free tickets only.');return;}
     if (nonUK && seatingMode!=='GENERAL_ADMISSION'){setError('International reserved seating is not yet enabled in the native app. Use general admission.');return;}
     if (seatingMode !== 'RESERVED' && tickets.some((ticket) => !ticket.name.trim() || !ticket.price || !ticket.quantity)) { setError('Every general-admission ticket needs a name, price and quantity.'); return; }
-    if (seatingMode !== 'GENERAL_ADMISSION' && !seatingTemplateId) { setError('Choose a saved seating template for reserved or mixed seating.'); return; }
+    if (seatingMode !== 'GENERAL_ADMISSION' && !draftTemplate(seatingTemplates, businessCountry, seatingTemplateId)) { setError('Choose a saved seating template for reserved or mixed seating.'); return; }
     if(!nonUK&&taxProfile.vatRegistered&&ticketTaxTreatment!=='UK_STANDARD'&&!taxQualificationConfirmed){setError('Confirm that this event qualifies for the selected non-standard VAT treatment.');return;}
     if(waitlistEnabled&&!salesStart.trim()){setError('Set a future ticket sales start time before enabling the event waitlist.');return;}
     if (endTime && !nonUK) {
@@ -208,13 +221,24 @@ export default function CreateEventScreen() {
     <Section title="Cover image">{!!image&&<Image source={privateMediaSource(image,sessionToken,API_BASE)} cachePolicy="none" style={styles.coverPreview} contentFit="cover"/>}<Pressable disabled={uploadingImage} style={styles.imageButton} onPress={() => void chooseImage()}>{uploadingImage?<ActivityIndicator color="#7c3aed"/>:<Text style={styles.imageButtonText}>{image?'Replace cover photo':'Choose cover photo from phone'}</Text>}</Pressable>{image?<Text style={styles.uploaded}>✓ Cover photo uploaded securely — preview awaits automated safety checks</Text>:<Text style={styles.helper}>JPG, PNG or WEBP, up to 10 MB.</Text>}</Section>
 
     <Section title="Seating & ticketing">
-      <Text style={styles.helper}>General admission uses ticket quantities. Reserved and mixed events create seat tickets from your saved seating template and take you straight to section pricing.</Text>
+      <Text style={styles.helper}>{nonUK ? 'General admission uses ticket quantities.' :
+        'Choose general admission for unassigned tickets, or use a saved seating template for reserved or mixed events.'}</Text>
       <View style={styles.seatingModes}>{([
         ['GENERAL_ADMISSION','General admission','No assigned seats'],
         ['RESERVED','Reserved seating','Customers choose exact seats'],
         ['MIXED','Mixed','Standing tickets plus reserved areas'],
-      ] as Array<[SeatingMode,string,string]>).map(([mode,label,detail])=><Pressable key={mode} onPress={()=>setSeatingMode(mode)} style={[styles.seatingMode,seatingMode===mode&&styles.seatingModeSelected]}><Text style={[styles.seatingModeTitle,seatingMode===mode&&styles.seatingModeTitleSelected]}>{label}</Text><Text style={[styles.seatingModeCopy,seatingMode===mode&&styles.seatingModeCopySelected]}>{detail}</Text></Pressable>)}</View>
-      {seatingMode!=='GENERAL_ADMISSION'&&<View style={styles.templateBox}><Text style={styles.templateTitle}>Choose a saved seating template</Text>{seatingTemplates.length?seatingTemplates.map((template)=><Pressable key={template.id} onPress={()=>setSeatingTemplateId(template.id)} style={[styles.templateOption,seatingTemplateId===template.id&&styles.templateOptionSelected]}><View style={{flex:1}}><Text style={[styles.templateName,seatingTemplateId===template.id&&styles.templateNameSelected]}>{template.name}</Text><Text style={styles.templateMeta}>{template.sectionCount} sections · {template.seatCount} seats{template.venueName?` · ${template.venueName}`:''}</Text></View><Text style={styles.templateMark}>{seatingTemplateId===template.id?'✓':'○'}</Text></Pressable>):<Text style={styles.templateEmpty}>No saved templates yet. Create one in the Promoter Portal on the web, then return here to create this event.</Text>}<Text style={styles.seatingNote}>This event will be saved as a draft until you set section pricing and generate its seat inventory.</Text></View>}
+      ] as [SeatingMode,string,string][]).filter(([mode]) => mode === 'GENERAL_ADMISSION' || (!loadingCategories && !nonUK)).map(([mode,label,detail])=><Pressable key={mode} onPress={()=>setSeatingMode(mode)} style={[styles.seatingMode,seatingMode===mode&&styles.seatingModeSelected]}><Text style={[styles.seatingModeTitle,seatingMode===mode&&styles.seatingModeTitleSelected]}>{label}</Text><Text style={[styles.seatingModeCopy,seatingMode===mode&&styles.seatingModeCopySelected]}>{detail}</Text></Pressable>)}</View>
+      {seatingMode !== 'GENERAL_ADMISSION' && businessCountry === 'GB' && <View style={styles.templateBox}>
+        <Text style={styles.templateTitle}>{draftTemplate(seatingTemplates, businessCountry, seatingTemplateId)?.name || 'Choose a saved seating template'}</Text>
+        {seatingTemplates.length ? <Pressable style={styles.templateOption} onPress={() => setLibraryOpen(true)}>
+          <Text style={styles.templateNameSelected}>{seatingTemplateId ? 'Preview or change layout' : 'Browse seating templates'}</Text>
+        </Pressable> : <Text style={styles.templateEmpty}>No saved templates yet. Create one in the Promoter Portal on the web.</Text>}
+        <Text style={styles.seatingNote}>This event stays in draft until you set section pricing and generate its seat inventory.</Text>
+        {libraryOpen && sessionToken && <Modal onRequestClose={() => setLibraryOpen(false)} animationType="slide">
+          <SeatingTemplateLibrary templates={seatingTemplates} token={sessionToken}
+            onClose={() => setLibraryOpen(false)} onSelect={id => { setSeatingTemplateId(id); setLibraryOpen(false); }} />
+        </Modal>}
+      </View>}
     </Section>
 
     <Section title="Ticket sales & event waitlist">

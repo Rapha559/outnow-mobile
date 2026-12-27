@@ -1,28 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MapButton, SeatMap } from '@/components/seat-map';
+import { useAuth } from '@/context/auth-context';
 import { API_BASE, apiRequest } from '@/lib/api';
+import {
+  available, companionWithoutAccess, emptyFilters, holdRequest, priceMinor, reviewSelection,
+  seatLabel, secondsRemaining, type Seat, type SeatingData,
+} from '@/lib/buyer-seats';
+import { nativeMoney } from '@/lib/international-market';
+import { seatGuide, type Preference, type SeatGuide, type Suggestion } from '@/lib/seat-suggestions';
 
+export type SeatingSeat = Seat;
 export type SelectedSeat = {
   id: string;
   ticketTypeId: string;
   ticketTypeName: string;
   price: number;
   label: string;
-};
-
-export type SeatingSeat = {
-  id: string;
-  sectionName: string;
-  rowLabel: string | null;
-  seatNumber: string | null;
-  x: number;
-  y: number;
-  kind: 'STANDARD' | 'ACCESSIBLE' | 'COMPANION' | 'TABLE' | string;
-  price: number;
-  status: 'AVAILABLE' | 'HELD' | 'SOLD' | 'BLOCKED';
-  ticketTypeId: string | null;
-  ticketTypeName: string | null;
 };
 
 export type SeatSelectionState = {
@@ -33,13 +29,6 @@ export type SeatSelectionState = {
   selectedSeatIds: string[];
   selectedSeatLabels: string[];
   selectedSeats: SelectedSeat[];
-};
-
-type SeatingResponse = {
-  success: boolean;
-  event?: { canvasWidth?: number; canvasHeight?: number };
-  seats?: SeatingSeat[];
-  message?: string;
 };
 
 type HoldResponse = {
@@ -67,223 +56,263 @@ const EMPTY_STATE: SeatSelectionState = {
   selectedSeats: [],
 };
 
-function seatLabel(seat: SeatingSeat) {
-  const row = seat.rowLabel ? `Row ${seat.rowLabel}` : 'No row';
-  const number = seat.seatNumber ? `Seat ${seat.seatNumber}` : seat.kind === 'TABLE' ? 'Table' : 'No number';
-  return `${seat.sectionName} · ${row} · ${number}`;
+type Choice = { seats: Seat[]; message?: string };
+const empty: Choice = { seats: [] };
+const changed: Choice = { seats: [], message: 'Prices or availability changed. Please choose your seats again.' };
+
+function subtotal(seats: Seat[], currency: string) {
+  return nativeMoney(seats.reduce((sum, seat) => sum + priceMinor(seat.price)!, 0) / 100, currency);
 }
 
-function seatColour(seat: SeatingSeat, selected: boolean) {
-  if (selected) return '#7c3aed';
-  if (seat.status === 'HELD') return '#f97316';
-  if (seat.status === 'SOLD' || seat.status === 'BLOCKED') return '#475569';
-  if (seat.kind === 'ACCESSIBLE') return '#0891b2';
-  if (seat.kind === 'COMPANION') return '#0d9488';
-  return '#22c55e';
+function groupLabel(seats: Seat[]) {
+  const [first] = seats;
+  return [first.sectionName, first.rowLabel && 'Row ' + first.rowLabel,
+    (seats.length > 1 ? 'Seats ' : 'Seat ') + seats.map(s => s.seatNumber).join(', ')].filter(Boolean).join(' · ');
 }
 
-export default function EventSeatSelector({ eventId, sessionToken, onSeatingChange, onStateChange }: Props) {
-  const [seats, setSeats] = useState<SeatingSeat[]>([]);
-  const [canvas, setCanvas] = useState({ width: 1000, height: 700 });
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+function GroupFinder({ guide, currency, choose }: {
+  guide: SeatGuide; currency: string; choose: (option: Suggestion) => void;
+}) {
+  const [count, setCount] = useState(2);
+  const [preference, setPreference] = useState<Preference>('best');
+  const options = useMemo(() => guide.suggest(count, preference, emptyFilters), [count, preference, guide]);
+  return <View style={styles.panel}>
+    <View style={styles.row}>
+      <Text style={styles.label}>Seats together</Text>
+      <MapButton title="−" label="Fewer seats" disabled={count <= 1} onPress={() => setCount(n => n - 1)} />
+      <Text accessibilityLiveRegion="polite" style={styles.label}>{count}</Text>
+      <MapButton title="+" label="More seats" disabled={count >= 20} onPress={() => setCount(n => n + 1)} />
+    </View>
+    <View style={styles.row}>
+      <MapButton title="Best available" active={preference === 'best'} onPress={() => setPreference('best')} />
+      <MapButton title="Lowest price" active={preference === 'price'} onPress={() => setPreference('price')} />
+    </View>
+    <Text style={styles.muted}>Standard seats in one row. We favour options without single-seat gaps. Totals exclude booking fees.</Text>
+    {options.length === 0 && <Text style={styles.label}>No matching group. Try fewer seats or choose on the map.</Text>}
+    {options.map(option => <Pressable key={option.seats.map(s => s.id).join(',')} accessibilityRole="button"
+      style={styles.option} onPress={() => choose(option)}>
+      <Text style={styles.label}>{groupLabel(option.seats)}</Text>
+      <Text style={styles.muted}>{option.seats[0].ticketTypeName} · {subtotal(option.seats, currency)} total</Text>
+      <Text style={styles.link}>Select {option.seats.length === 1 ? 'this seat' : 'this group'} ›</Text>
+    </Pressable>)}
+  </View>;
+}
+
+export default function EventSeatSelector(props: Props) {
+  const { user } = useAuth();
+  return <Selector key={JSON.stringify([props.eventId, user?.id, !!props.sessionToken])} {...props} />;
+}
+
+function Selector({ eventId, sessionToken, onSeatingChange, onStateChange }: Props) {
+  const [data, setData] = useState<SeatingData>();
+  const [choice, setChoice] = useState<Choice>(empty);
   const [hold, setHold] = useState<HoldResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [holding, setHolding] = useState(false);
-  const [error, setError] = useState('');
-  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [offline, setOffline] = useState('');
+  const [seconds, setSeconds] = useState(0);
+  const [map, setMap] = useState(false);
+  const [groups, setGroups] = useState(false);
+  const mutating = useRef(false);
+  const selected = choice.seats;
+  const guide = useMemo(() => data && seatGuide(data), [data]);
+  const advice = useMemo(() => !hold && guide?.advice(selected), [guide, selected, hold]);
 
-  const loadSeating = useCallback(async (showLoader = false) => {
-    try {
-      if (showLoader) setLoading(true);
-      const response = await fetch(`${API_BASE}/api/events/${encodeURIComponent(eventId)}/seating`, {
-        headers: { accept: 'application/json' },
-      });
-      const data: SeatingResponse = await response.json();
-      if (response.status === 404) {
-        setSeats([]);
-        onSeatingChange?.([]);
-        return;
+  // Never apply a response that started before an explicit hold or release.
+  // A held selection is a receipt from the hold API until release or expiry.
+  useEffect(() => {
+    if (hold || busy) return;
+    let disposed = false;
+    let loading = false;
+    let etag = '';
+    let controller: AbortController | undefined;
+    const current = () => !disposed && !mutating.current;
+    async function load() {
+      if (loading) return;
+      loading = true;
+      controller = new AbortController();
+      const timeout = setTimeout(() => controller?.abort(), 12000);
+      try {
+        const headers: Record<string, string> = { accept: 'application/json' };
+        if (sessionToken) headers.authorization = 'Bearer ' + sessionToken;
+        if (etag) headers['If-None-Match'] = etag;
+        const response = await fetch(API_BASE + '/api/events/' + encodeURIComponent(eventId) + '/seating',
+          { headers, signal: controller.signal });
+        if (!current()) return;
+        if (response.status === 304 && etag) { setOffline(''); return; }
+        if (!response.ok) throw new Error();
+        const next: SeatingData & { success: boolean } = await response.json();
+        if (!current()) return;
+        if (!next.success || next.event?.id !== eventId || !Array.isArray(next.seats)) throw new Error();
+        etag = response.headers.get('etag') || '';
+        setChoice(previous => {
+          if (!previous.seats.length) return previous;
+          const reviewed = reviewSelection(previous.seats, next.seats);
+          return reviewed.length ? { seats: reviewed } : changed;
+        });
+        setData(next);
+        onSeatingChange?.(next.seats);
+        setOffline('');
+      } catch {
+        if (current()) setOffline('Could not verify seat availability. Refresh to try again.');
+      } finally {
+        clearTimeout(timeout);
+        loading = false;
       }
-      if (!response.ok || !data.success) throw new Error(data.message || 'Unable to load seats.');
-
-      const nextSeats = data.seats || [];
-      setSeats(nextSeats);
-      setCanvas({ width: Number(data.event?.canvasWidth) || 1000, height: Number(data.event?.canvasHeight) || 700 });
-      setSelectedIds(current => current.filter(id => nextSeats.some(seat => seat.id === id)));
-      onSeatingChange?.(nextSeats);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load seats.');
-    } finally {
-      setLoading(false);
     }
-  }, [eventId, onSeatingChange]);
+    void load();
+    const interval = setInterval(() => void load(), 15000);
+    return () => { disposed = true; clearInterval(interval); controller?.abort(); };
+  }, [eventId, sessionToken, refresh, onSeatingChange, hold, busy]);
 
   useEffect(() => {
-    const bootstrap = setTimeout(() => void loadSeating(true), 0);
-    return () => clearTimeout(bootstrap);
-  }, [loadSeating]);
-  useEffect(() => {
-    const poll = setInterval(() => void loadSeating(false), 15_000);
-    return () => clearInterval(poll);
-  }, [loadSeating]);
-
-  useEffect(() => {
-    if (!hold?.expiresAt) {
-      const clear = setTimeout(() => setSecondsLeft(0), 0);
-      return () => clearTimeout(clear);
+    if (!hold) return;
+    const expiresAt = hold.expiresAt;
+    function update() {
+      const left = secondsRemaining(expiresAt, Date.now());
+      setSeconds(left);
+      if (!left) {
+        setHold(null);
+        setChoice({ seats: [], message: 'Your hold expired. Choose your seats again.' });
+        setOffline('Refreshing seat availability…');
+      }
     }
-    const update = () => setSecondsLeft(Math.max(0, Math.ceil((new Date(hold.expiresAt).getTime() - Date.now()) / 1000)));
-    const start = setTimeout(update, 0);
-    const timer = setInterval(update, 1_000);
-    return () => { clearTimeout(start); clearInterval(timer); };
-  }, [hold?.expiresAt]);
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [hold]);
 
   useEffect(() => {
-    if (!hold || secondsLeft !== 0) return;
-    const expiry = setTimeout(() => {
-      setHold(null);
-      setSelectedIds([]);
-      setError('Your 10-minute seat hold expired. Please choose your seats again.');
-      void loadSeating(false);
-    }, 0);
-    return () => clearTimeout(expiry);
-  }, [hold, loadSeating, secondsLeft]);
-
-  const selectedSeats = useMemo(() => selectedIds
-    .map(id => seats.find(seat => seat.id === id))
-    .filter((seat): seat is SeatingSeat => Boolean(seat?.ticketTypeId))
-    .map(seat => ({
-      id: seat.id,
-      ticketTypeId: seat.ticketTypeId!,
-      ticketTypeName: seat.ticketTypeName || 'Reserved seat',
-      price: seat.price,
-      label: seatLabel(seat),
-    })), [selectedIds, seats]);
-
-  useEffect(() => {
-    onStateChange(selectedSeats.length ? {
-      requiresSeats: true,
-      holdId: hold?.holdId || null,
-      holdToken: hold?.holdToken || null,
-      expiresAt: hold?.expiresAt || null,
-      selectedSeatIds: selectedIds,
-      selectedSeatLabels: selectedSeats.map(seat => seat.label),
-      selectedSeats,
+    const selectedSeats = selected.map(seat => ({
+      id: seat.id, ticketTypeId: seat.ticketTypeId!, ticketTypeName: seat.ticketTypeName || 'Reserved seat',
+      price: seat.price, label: seatLabel(seat),
+    }));
+    onStateChange(selected.length ? {
+      requiresSeats: true, holdId: hold?.holdId ?? null, holdToken: hold?.holdToken ?? null,
+      expiresAt: hold?.expiresAt ?? null, selectedSeatIds: selected.map(seat => seat.id),
+      selectedSeatLabels: selectedSeats.map(seat => seat.label), selectedSeats,
     } : EMPTY_STATE);
-  }, [hold, onStateChange, selectedIds, selectedSeats]);
+  }, [hold, onStateChange, selected]);
 
-  function toggleSeat(seat: SeatingSeat) {
-    if (hold || holding || seat.status !== 'AVAILABLE' || !seat.ticketTypeId) return;
-    setError('');
-    setSelectedIds(current => {
-      if (current.includes(seat.id)) return current.filter(id => id !== seat.id);
-      if (current.length >= 20) {
-        setError('You can select up to 20 reserved seats in one order.');
-        return current;
-      }
-      return [...current, seat.id];
+  function toggle(seat: Seat) {
+    if (hold || busy || offline || !data || !available(seat)) return;
+    setChoice(previous => {
+      const without = previous.seats.filter(s => s.id !== seat.id);
+      if (without.length !== previous.seats.length) return { seats: without };
+      const next = reviewSelection([...without, seat], data.seats);
+      if (!next.length) return { seats: without, message: 'This exceeds the available seats or ticket limit for one order.' };
+      return { seats: next };
     });
   }
 
-  async function reserveSeats() {
-    if (!sessionToken) { setError('Sign in before reserving seats.'); return; }
-    if (!selectedIds.length) { setError('Choose at least one available seat.'); return; }
-    try {
-      setHolding(true);
-      setError('');
-      const data = await apiRequest<HoldResponse>(`/api/mobile/events/${eventId}/seating/hold`, {
-        method: 'POST',
-        body: JSON.stringify({ seatIds: selectedIds }),
-      }, sessionToken);
-      setHold(data);
-      await loadSeating(false);
-    } catch (holdError) {
-      setHold(null);
-      setSelectedIds([]);
-      setError(holdError instanceof Error ? holdError.message : 'Unable to reserve those seats.');
-      await loadSeating(false);
-    } finally {
-      setHolding(false);
-    }
+  function choose(option: Suggestion) {
+    if (hold || busy || offline) return;
+    const seats = guide?.resolve(option);
+    setChoice(seats ? { seats } : changed);
+    setGroups(false);
   }
 
-  async function releaseHold() {
-    if (!hold || !sessionToken) { setHold(null); return; }
-    const current = hold;
-    setHold(null);
+  const holdPath = '/api/mobile/events/' + encodeURIComponent(eventId) + '/seating/hold';
+  async function reserve() {
+    if (hold || mutating.current || offline || !data || !selected.length) return;
+    if (!sessionToken) { setChoice({ seats: selected, message: 'Sign in before reserving seats.' }); return; }
+    const reviewed = reviewSelection(selected, data.seats);
+    if (!reviewed.length) { setChoice(changed); return; }
+    mutating.current = true;
+    setBusy(true);
     try {
-      await apiRequest(`/api/mobile/events/${eventId}/seating/hold`, {
-        method: 'DELETE',
-        body: JSON.stringify({ holdId: current.holdId, holdToken: current.holdToken }),
+      const result = await apiRequest<HoldResponse>(holdPath, {
+        method: 'POST', body: JSON.stringify(holdRequest(reviewed)),
       }, sessionToken);
+      const left = secondsRemaining(result.expiresAt, Date.now());
+      if (!left || !result.holdToken || !result.holdId || result.seatCount !== reviewed.length) throw new Error();
+      setSeconds(left);
+      setChoice({ seats: reviewed });
+      setHold(result);
     } catch {
-      // The server releases an unconfirmed hold automatically after ten minutes.
+      setChoice({ seats: [], message: 'Unable to confirm the hold. Check availability and try again.' });
+      setOffline('Refreshing seat availability…');
+    } finally {
+      mutating.current = false;
+      setBusy(false);
+      setRefresh(n => n + 1);
     }
-    setSelectedIds([]);
-    await loadSeating(false);
   }
 
-  if (loading && !seats.length) return <View style={styles.card}><ActivityIndicator color="#7c3aed" /><Text style={styles.muted}>Loading seating map…</Text></View>;
-  if (!seats.length) return null;
+  async function release() {
+    if (!hold || !sessionToken || mutating.current) return;
+    mutating.current = true;
+    setBusy(true);
+    // Disable checkout with this token as soon as the buyer requests release.
+    setHold(null);
+    setChoice(empty);
+    setOffline('Refreshing seat availability…');
+    try {
+      await apiRequest(holdPath, { method: 'DELETE',
+        body: JSON.stringify({ holdId: hold.holdId, holdToken: hold.holdToken }) }, sessionToken);
+    } catch {
+      setChoice({ seats: [], message: 'Release unconfirmed. These seats may stay held until the timer expires.' });
+    } finally {
+      mutating.current = false;
+      setBusy(false);
+    }
+  }
 
-  const sections = [...new Set(seats.map(seat => seat.sectionName))];
-  const mm = Math.floor(secondsLeft / 60).toString().padStart(2, '0');
-  const ss = (secondsLeft % 60).toString().padStart(2, '0');
+  if (!data || !guide || !data.seats.length) return <View style={styles.card}>
+    {!data && !offline && <ActivityIndicator color="#a598ff" />}
+    <Text style={styles.muted}>{offline || (data ? 'No seats listed yet.' : 'Loading seat map…')}</Text>
+    {(!!offline || !!data) && <MapButton title="Refresh" onPress={() => setRefresh(n => n + 1)} />}
+  </View>;
 
+  const currency = data.event.pricingCurrency;
+  const companion = companionWithoutAccess(selected);
+  const alternative = advice && advice.alternative;
+  const summary = selected.length + (selected.length === 1 ? ' seat' : ' seats') + ' · ' + subtotal(selected, currency) + ' before fees';
+  const notice = offline || choice.message || (companion && 'Choose an accessible seat in ' + companion.sectionName + ' with this companion seat.');
+  const timer = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
   return <View style={styles.card}>
-    <View style={styles.titleRow}><Text style={styles.title}>Choose your seats</Text><Pressable disabled={holding} onPress={() => void loadSeating(false)}><Text style={styles.refresh}>Refresh</Text></Pressable></View>
-    <Text style={styles.muted}>This is the same live seat map used on the website. Tap available seats, then reserve them for 10 minutes before checkout.</Text>
-    <View style={styles.legend}><Text style={styles.legendAvailable}>● Available</Text><Text style={styles.legendSelected}>● Selected</Text><Text style={styles.legendHeld}>● Held</Text><Text style={styles.legendSold}>● Sold</Text></View>
-    <View style={styles.mapCanvas}>
-      <View style={styles.stage}><Text style={styles.stageText}>STAGE</Text></View>
-      {seats.map(seat => {
-        const selected = selectedIds.includes(seat.id);
-        const unavailable = !selected && seat.status !== 'AVAILABLE';
-        const left = Math.max(1, Math.min(97, (seat.x / canvas.width) * 100));
-        const top = Math.max(10, Math.min(94, 9 + (seat.y / canvas.height) * 85));
-        return <Pressable
-          key={seat.id}
-          accessibilityLabel={`${seatLabel(seat)}. ${seat.status.toLowerCase()}.`}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: Boolean(hold) || unavailable || holding, selected }}
-          disabled={Boolean(hold) || unavailable || holding}
-          hitSlop={7}
-          onPress={() => toggleSeat(seat)}
-          style={[styles.mapSeat, { left: `${left}%`, top: `${top}%`, backgroundColor: seatColour(seat, selected) }, seat.kind === 'TABLE' && styles.tableSeat, unavailable && styles.unavailableSeat, selected && styles.selectedSeat]}
-        >
-          <Text style={styles.mapSeatText}>{seat.kind === 'ACCESSIBLE' ? '♿' : seat.kind === 'COMPANION' ? 'C' : ''}</Text>
-        </Pressable>;
-      })}
+    <View style={styles.row}>
+      <Text style={styles.title}>{hold ? 'Held for ' + timer : 'Reserved seating'}</Text>
+      {!hold && <MapButton title="Refresh" disabled={busy} onPress={() => setRefresh(n => n + 1)} />}
     </View>
-    <View style={styles.sectionChips}>{sections.map(section => <View key={section} style={styles.sectionChip}><Text style={styles.sectionChipText}>{section}</Text></View>)}</View>
-    {!!selectedSeats.length && <View style={styles.summary}>{selectedSeats.map(seat => <Text key={seat.id} style={styles.summaryText}>• {seat.label} · {seat.ticketTypeName}</Text>)}</View>}
-    {!!error && <Text style={styles.error}>{error}</Text>}
-    {hold ? <View style={styles.heldBox}>
-      <Text style={styles.heldTitle}>Seats reserved · {mm}:{ss}</Text>
-      <Text style={styles.heldText}>Your selected seats are shared with the website and stay held while you continue to checkout.</Text>
-      <Pressable disabled={holding} style={styles.changeButton} onPress={() => void releaseHold()}><Text style={styles.changeText}>Change seats</Text></Pressable>
-    </View> : <Pressable disabled={!selectedSeats.length || holding} style={[styles.reserveButton, (!selectedSeats.length || holding) && styles.disabled]} onPress={() => void reserveSeats()}>
-      {holding ? <ActivityIndicator color="#fff" /> : <Text style={styles.reserveText}>Reserve selected seats</Text>}
-    </Pressable>}
+    {!hold && <>
+      <Text style={styles.muted}>Pick seats on the map or find a group together. Seats are only held once you reserve them.</Text>
+      <MapButton title="Open seat map" active disabled={busy} onPress={() => setMap(true)} />
+      <MapButton title={groups ? 'Hide suggestions' : 'Find seats together'} active={groups} disabled={!!offline || busy}
+        onPress={() => setGroups(!groups)} />
+      {groups && !offline && <GroupFinder guide={guide} currency={currency} choose={choose} />}
+    </>}
+    {!!selected.length && <View style={styles.panel}>
+      <Text style={styles.label}>{summary}</Text>
+      {selected.map(seat => <Text style={styles.muted} key={seat.id}>{seatLabel(seat)} · {nativeMoney(seat.price, currency)}</Text>)}
+    </View>}
+    {advice && <Text style={styles.warning}>This choice leaves {advice.singles.length === 1 ? 'one isolated seat' : 'single-seat gaps'}. You can keep your choice.</Text>}
+    {alternative && <MapButton disabled={busy || !!offline} title={'Same price, no gap · ' + groupLabel(alternative.seats)} onPress={() => choose(alternative)} />}
+    {!!notice && <Text accessibilityLiveRegion="polite" style={styles.warning}>{notice}</Text>}
+    {hold ? <MapButton title="Release seats" disabled={busy} onPress={() => void release()} /> :
+      !!selected.length && <>
+        <MapButton active title={busy ? 'Reserving…' : 'Reserve for 10 minutes'} disabled={busy || !!offline || !!companion} onPress={() => void reserve()} />
+        <MapButton title="Clear selection" disabled={busy} onPress={() => setChoice(empty)} />
+      </>}
+    {map && <Modal animationType="slide" onRequestClose={() => setMap(false)}>
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.row}><Text style={styles.title}>Seat map</Text><MapButton title="Done" active onPress={() => setMap(false)} /></View>
+        <SeatMap data={data} selected={selected} onPick={toggle} />
+        {!!notice && <Text accessibilityLiveRegion="polite" style={styles.warning}>{notice}</Text>}
+        <Text style={styles.label}>{summary}</Text>
+      </SafeAreaView>
+    </Modal>}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  card: { marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: '#ddd6fe', backgroundColor: '#faf5ff', padding: 15 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  title: { fontSize: 18, fontWeight: '900', color: '#111827' },
-  refresh: { color: '#6d28d9', fontSize: 12, fontWeight: '900' },
-  muted: { fontSize: 11, lineHeight: 17, color: '#6b7280', marginTop: 5 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 12 },
-  legendAvailable: { color: '#15803d', fontSize: 10, fontWeight: '800' }, legendSelected: { color: '#6d28d9', fontSize: 10, fontWeight: '800' }, legendHeld: { color: '#c2410c', fontSize: 10, fontWeight: '800' }, legendSold: { color: '#475569', fontSize: 10, fontWeight: '800' },
-  mapCanvas: { height: 340, marginTop: 14, borderRadius: 15, borderWidth: 1, borderColor: '#ddd6fe', backgroundColor: '#111827', overflow: 'hidden', position: 'relative' },
-  stage: { position: 'absolute', zIndex: 1, top: 0, left: '18%', right: '18%', height: 35, borderBottomLeftRadius: 42, borderBottomRightRadius: 42, backgroundColor: '#312e81', alignItems: 'center', justifyContent: 'center' },
-  stageText: { color: '#fff', fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
-  mapSeat: { position: 'absolute', width: 10, height: 10, marginLeft: -5, marginTop: -5, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,.7)', alignItems: 'center', justifyContent: 'center' },
-  tableSeat: { borderRadius: 3 }, unavailableSeat: { opacity: 0.45 }, selectedSeat: { borderColor: '#fff', borderWidth: 2, shadowColor: '#a78bfa', shadowOpacity: 0.9, shadowRadius: 4, elevation: 3 }, mapSeatText: { color: '#fff', fontSize: 6, fontWeight: '900' },
-  sectionChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 12 }, sectionChip: { borderRadius: 999, borderWidth: 1, borderColor: '#c4b5fd', backgroundColor: '#fff', paddingHorizontal: 10, paddingVertical: 6 }, sectionChipText: { color: '#5b21b6', fontSize: 10, fontWeight: '800' },
-  summary: { marginTop: 14, borderRadius: 12, backgroundColor: '#fff', padding: 11, gap: 4 }, summaryText: { fontSize: 11, color: '#374151', fontWeight: '700' }, error: { marginTop: 10, color: '#dc2626', fontSize: 11, fontWeight: '800' },
-  reserveButton: { height: 48, borderRadius: 13, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center', marginTop: 14 }, reserveText: { color: '#fff', fontWeight: '900' }, disabled: { opacity: 0.45 },
-  heldBox: { marginTop: 14, borderRadius: 13, borderWidth: 1, borderColor: '#86efac', backgroundColor: '#f0fdf4', padding: 12 }, heldTitle: { color: '#166534', fontWeight: '900' }, heldText: { color: '#166534', fontSize: 11, lineHeight: 17, marginTop: 4 },
-  changeButton: { height: 38, borderRadius: 10, borderWidth: 1, borderColor: '#16a34a', alignItems: 'center', justifyContent: 'center', marginTop: 10 }, changeText: { color: '#15803d', fontWeight: '900' },
+  card: { backgroundColor: '#0e1629', borderColor: '#253252', borderWidth: 1, borderRadius: 20, padding: 16, gap: 12, marginVertical: 12 },
+  screen: { flex: 1, backgroundColor: '#090f1d', padding: 16, gap: 10 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  title: { color: '#f4f7ff', fontSize: 20, fontWeight: '800' },
+  label: { color: '#f2f5ff', fontSize: 15, fontWeight: '700' },
+  muted: { color: '#bdcbe1', fontSize: 14, lineHeight: 20 },
+  panel: { gap: 10 },
+  option: { backgroundColor: '#1d2944', padding: 14, borderRadius: 14, gap: 6 },
+  link: { color: '#c1baff', fontWeight: '700' },
+  warning: { color: '#ffcd82', lineHeight: 20 },
 });
