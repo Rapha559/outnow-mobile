@@ -1,3 +1,4 @@
+import { doorTotalPence } from '@/lib/event-fees';
 import { StripeTerminalProvider, useStripeTerminal } from '@stripe/stripe-terminal-react-native';
 import * as SecureStore from 'expo-secure-store';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -20,7 +21,7 @@ type BoxOfficeData = {
   isPromoter: boolean;
   reporting: { count: number; total: number }[];
   ticketTypes: TicketType[];
-  feePolicy: { terminal: string; cash: string; free: string; complimentary: string };
+  feePolicy: { bookingBps: number; terminal: string; cash: string; free: string; complimentary: string };
 };
 type SaleResult = {
   success: true;
@@ -88,16 +89,21 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
     [quantities]
   );
   const ticketCount = useMemo(() => lines.reduce((sum, line) => sum + line.quantity, 0), [lines]);
-  const subtotal = useMemo(
-    () => lines.reduce((sum, line) => sum + (data?.ticketTypes.find((ticket) => ticket.id === line.ticketTypeId)?.price || 0) * line.quantity, 0),
+  const subtotalPence = useMemo(
+    () => lines.reduce((sum, line) => {
+      const price = data?.ticketTypes.find(ticket => ticket.id === line.ticketTypeId)?.price;
+      return sum + Math.round((price ?? Number.NaN) * 100) * line.quantity;
+    }, 0),
     [data, lines]
   );
-  const isGenuineFree = subtotal === 0;
+  const isGenuineFree = subtotalPence === 0;
   const availableMethods = useMemo(() => isGenuineFree
     ? (['FREE'] as const)
     : (['STRIPE_TERMINAL', ...(data?.permissions.includes('ISSUE_COMPLIMENTARY') ? ['COMPLIMENTARY' as const] : [])] as const),
   [data?.permissions, isGenuineFree]);
-  const total = method === 'FREE' || method === 'COMPLIMENTARY' ? 0 : subtotal * 1.05;
+  const totalPence = availableMethods.includes(method as never)
+    ? doorTotalPence(subtotalPence, data?.feePolicy.bookingBps, method)
+    : null;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -193,6 +199,7 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
 
   async function submit() {
     if (!sessionToken || !lines.length) return setError('Choose at least one ticket.');
+    if (totalPence === null) return setError('Refresh the event to confirm fees before charging.');
     if (!data?.event.salesOpen) return setError(data?.event.salesClosedReason || 'Box Office sales have closed for this event.');
     if (method === 'COMPLIMENTARY' && !data?.permissions.includes('ISSUE_COMPLIMENTARY')) return setError('You do not have complimentary-ticket permission.');
     if (method === 'COMPLIMENTARY') {
@@ -222,7 +229,7 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
       const selectedMethod = method;
       const selectedEmail = email.trim();
       const selectedTicketCount = ticketCount;
-      const selectedAmountPence = Math.round(total * 100);
+      const selectedAmountPence = totalPence;
       const result = await apiRequest<SaleResult>('/api/box-office/sales', {
         method: 'POST',
         body: JSON.stringify({
@@ -240,6 +247,9 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
 
       if (result.state === 'REQUIRES_TERMINAL') {
         if (!result.clientSecret) throw new Error('Terminal payment was not prepared.');
+        if (result.totalPence !== selectedAmountPence) {
+          throw new Error('The total changed. Card collection stopped. Check the order before starting another sale.');
+        }
         const retrieved = await retrievePaymentIntent(result.clientSecret);
         if (retrieved.error) throw new Error(retrieved.error.message);
         const collected = await collectPaymentMethod({ paymentIntent: retrieved.paymentIntent });
@@ -416,11 +426,15 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
             </Pressable>
           </>}
 
+          {method === 'STRIPE_TERMINAL' && totalPence !== null && <Text style={styles.policy}>
+            Booking fee £{((totalPence - subtotalPence) / 100).toFixed(2)}
+          </Text>}
           <View style={styles.total}>
             <Text style={styles.totalLabel}>Total</Text>
-            <Text style={styles.totalValue}>£{total.toFixed(2)}</Text>
+            <Text style={styles.totalValue}>{totalPence === null ? '—' : '£' + (totalPence / 100).toFixed(2)}</Text>
           </View>
-          <Pressable disabled={working || !lines.length} onPress={() => void submit()} style={[styles.pay, (!lines.length || working) && styles.disabled]}>
+          {totalPence === null && <Pressable onPress={() => void load()}><Text style={styles.policy}>Refresh to confirm fees</Text></Pressable>}
+          <Pressable disabled={working || !lines.length || totalPence === null} onPress={() => void submit()} style={[styles.pay, (!lines.length || working || totalPence === null) && styles.disabled]}>
             {working ? <ActivityIndicator color="#fff" /> : (
               <Text style={styles.payText}>{method === 'FREE' ? 'Issue free ticket' : method === 'COMPLIMENTARY' ? 'Issue complimentary ticket' : 'Take payment'}</Text>
             )}

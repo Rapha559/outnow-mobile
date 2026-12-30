@@ -1,3 +1,4 @@
+import EventFeePreview, { useEventFees } from '@/components/event-fee-preview';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
@@ -46,6 +47,8 @@ export default function CreateEventScreen() {
   const [seatingTemplates, setSeatingTemplates] = useState<SeatingTemplate[]>([]);
   const [taxProfile, setTaxProfile] = useState<TaxProfile>({vatRegistered:false,vatNumber:null});
   const [loadingCategories, setLoadingCategories] = useState(true);
+  const fees = useEventFees(user?.role === 'PROMOTER' ? sessionToken : null,
+    loadingCategories ? null : 'venueCountry=' + encodeURIComponent(venueCountry));
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingHeadliner, setUploadingHeadliner] = useState(false);
@@ -137,6 +140,10 @@ export default function CreateEventScreen() {
 
   async function submit() {
     if (!sessionToken || user?.role !== 'PROMOTER') { setError('Sign in with a promoter account first.'); return; }
+    if (seatingMode === 'GENERAL_ADMISSION' && (!fees.checked || !fees.quote)) {
+      setError('Check the event rates and accept the terms before submission.');
+      return;
+    }
     if (!title.trim() || !description.trim() || !category || !eventDate || !startTime || !venue.trim() || !address.trim() || !city.trim() || !postcode.trim()) { setError('Complete all required event fields.'); return; }
     if (pricingCurrency==='NGN' && tickets.some(ticket=>Number(ticket.price)>0)){setError('Paid NGN events are on hold. Submit free tickets only.');return;}
     if (nonUK && seatingMode!=='GENERAL_ADMISSION'){setError('International reserved seating is not yet enabled in the native app. Use general admission.');return;}
@@ -157,6 +164,7 @@ export default function CreateEventScreen() {
           title, description, ageRestriction, headlinerName, headlinerImageUrl, category, eventDate, startTime, doorsOpenTime, endDate, endTime,
           venue, address, city, postcode, image, refundPolicy,
           venueCountry,venueTimeZone:venueZone,pricingCurrency,
+          feePreview: seatingMode === 'GENERAL_ADMISSION' ? fees.quote?.feePreview : undefined,
           accessMode:businessCountry==='NG'&&pricingCurrency==='NGN'&&seatingMode==='GENERAL_ADMISSION'?accessMode:'PUBLIC',
           ticketTaxTreatment:'UK_STANDARD'===ticketTaxTreatment||taxProfile.vatRegistered?ticketTaxTreatment:'UK_STANDARD',taxQualificationConfirmed,
           salesStart:salesStart.trim(),salesEnd:salesEnd.trim(),waitlistEnabled,waitlistOpensAt:waitlistOpensAt.trim(),waitlistClosesAt:waitlistClosesAt.trim(),waitlistNotifyOnSale,waitlistMessage:waitlistMessage.trim(),
@@ -166,7 +174,7 @@ export default function CreateEventScreen() {
       }, sessionToken);
       if(seatingMode==='GENERAL_ADMISSION') router.replace({pathname:'/promoter/event/[id]',params:{id:response.event.id}});
       else router.replace({pathname:'/promoter/event/[id]/seating',params:{id:response.event.id}});
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create event.'); }
+    } catch (err) { setError(fees.message(err, 'Unable to create event.')); }
     finally { setSubmitting(false); }
   }
 
@@ -175,6 +183,7 @@ export default function CreateEventScreen() {
   }
 
   const busy = submitting || uploadingImage || uploadingHeadliner;
+  const submitDisabled = busy || (seatingMode === 'GENERAL_ADMISSION' && !fees.checked);
   const rate=nonUK?0:taxProfile.vatRegistered?taxRate(ticketTaxTreatment):0;
   const nonStandard=!nonUK&&taxProfile.vatRegistered&&ticketTaxTreatment!=='UK_STANDARD';
 
@@ -263,14 +272,15 @@ export default function CreateEventScreen() {
       <Text style={styles.helper}>Your saved promoter defaults are applied automatically when this screen opens.</Text>
       <Text style={styles.smallLabel}>Refund policy</Text><View style={styles.chips}>{[['NO_POLICY','Refunds until event'],['NO_REFUNDS','No refunds'],['24_HOURS','24h cutoff'],['48_HOURS','48h cutoff'],['72_HOURS','72h cutoff']].map(([value,label])=><Pressable key={value} onPress={()=>setRefundPolicy(value)} style={[styles.chip,refundPolicy===value&&styles.chipSelected]}><Text style={[styles.chipText,refundPolicy===value&&styles.chipTextSelected]}>{label}</Text></Pressable>)}</View>
       <Text style={styles.smallLabel}>{nonUK?"International tax & compliance":"UK ticket VAT"}</Text>
-      {nonUK?<Text style={styles.helper}>Seller tax and invoicing remain unassessed for live sales. Continue verification through Stripe Connect; no UK VAT calculation will be applied to these prices.</Text>:loadingCategories?<ActivityIndicator color="#7c3aed"/>:taxProfile.vatRegistered?<><Text style={styles.helper}>VAT registered{taxProfile.vatNumber?` · ${taxProfile.vatNumber}`:''}. Ticket prices below are the final VAT-inclusive prices customers see.</Text><View style={styles.chips}>{TAX_OPTIONS.map((item)=><Pressable key={item.value} onPress={()=>{setTicketTaxTreatment(item.value);setTaxQualificationConfirmed(false);}} style={[styles.chip,ticketTaxTreatment===item.value&&styles.chipSelected]}><Text style={[styles.chipText,ticketTaxTreatment===item.value&&styles.chipTextSelected]}>{item.label}</Text></Pressable>)}</View>{nonStandard&&<Pressable style={[styles.confirmBox,taxQualificationConfirmed&&styles.confirmBoxSelected]} onPress={()=>setTaxQualificationConfirmed((value)=>!value)}><Text style={styles.confirmMark}>{taxQualificationConfirmed?'✓':'○'}</Text><Text style={styles.confirmText}>I confirm this event qualifies for the selected non-standard VAT treatment. OutNow does not determine my VAT eligibility.</Text></Pressable>}</>:<View style={styles.noVatBox}><Text style={styles.noVatTitle}>No ticket VAT charged</Text><Text style={styles.helper}>Your promoter tax profile says you are not VAT registered. Ticket prices are still the final customer prices, but no VAT is split out.</Text></View>}
+      {nonUK?<Text style={styles.helper}>Seller tax and invoicing remain unassessed for live sales. Continue verification through Stripe Connect; no UK VAT calculation will be applied to these prices.</Text>:loadingCategories?<ActivityIndicator color="#7c3aed"/>:taxProfile.vatRegistered?<><Text style={styles.helper}>VAT registered{taxProfile.vatNumber?` · ${taxProfile.vatNumber}`:''}. Ticket prices include ticket VAT. The buyer booking fee is shown separately.</Text><View style={styles.chips}>{TAX_OPTIONS.map((item)=><Pressable key={item.value} onPress={()=>{setTicketTaxTreatment(item.value);setTaxQualificationConfirmed(false);}} style={[styles.chip,ticketTaxTreatment===item.value&&styles.chipSelected]}><Text style={[styles.chipText,ticketTaxTreatment===item.value&&styles.chipTextSelected]}>{item.label}</Text></Pressable>)}</View>{nonStandard&&<Pressable style={[styles.confirmBox,taxQualificationConfirmed&&styles.confirmBoxSelected]} onPress={()=>setTaxQualificationConfirmed((value)=>!value)}><Text style={styles.confirmMark}>{taxQualificationConfirmed?'✓':'○'}</Text><Text style={styles.confirmText}>I confirm this event qualifies for the selected non-standard VAT treatment. OutNow does not determine my VAT eligibility.</Text></Pressable>}</>:<View style={styles.noVatBox}><Text style={styles.noVatTitle}>No ticket VAT charged</Text><Text style={styles.helper}>Your promoter tax profile says you are not VAT registered. Ticket prices are still the final customer prices, but no VAT is split out.</Text></View>}
     </Section>
 
     {seatingMode!=='RESERVED'&&<><View style={styles.sectionHeader}><Text style={styles.sectionTitle}>{seatingMode==='MIXED'?'Standing / general-admission tickets':'Ticket types'}</Text><Pressable onPress={()=>setTickets((current)=>[...current,newTicket()])}><Text style={styles.addText}>＋ Add ticket</Text></Pressable></View>
-    {tickets.map((ticket,index)=>{const gross=Number(ticket.price)||0;const breakdown=splitIncludedVat(gross,rate);return <View key={ticket.id} style={styles.ticketCard}><View style={styles.ticketHeader}><Text style={styles.ticketTitle}>Ticket {index+1}</Text>{tickets.length>1&&<Pressable onPress={()=>setTickets((current)=>current.filter((item)=>item.id!==ticket.id))}><Text style={styles.removeText}>Remove</Text></Pressable>}</View><Field label="Name *" value={ticket.name} onChangeText={(v)=>updateTicket(ticket.id,'name',v)} placeholder="General Admission"/><Field label="Description" value={ticket.description} onChangeText={(v)=>updateTicket(ticket.id,'description',v)} placeholder="Optional details"/><View style={styles.twoCol}><View style={styles.flex}><Field label="Customer price ({pricingCurrency}) *" value={ticket.price} onChangeText={(v)=>updateTicket(ticket.id,'price',v)} placeholder="20.00" keyboardType="decimal-pad"/></View><View style={styles.flex}><Field label="Quantity *" value={ticket.quantity} onChangeText={(v)=>updateTicket(ticket.id,'quantity',v)} placeholder="100" keyboardType="number-pad"/></View></View>{gross>0&&<View style={styles.vatBreakdown}><Text style={styles.vatBreakdownTitle}>{nonUK?'Country tax not assessed in sandbox':taxProfile.vatRegistered?`VAT included at ${rate}%`:'No VAT charged'}</Text><Text style={styles.vatLine}>Customer price: {money(gross)}</Text>{!nonUK&&<><Text style={styles.vatLine}>Net before VAT: {money(breakdown.net)}</Text><Text style={styles.vatLine}>Included VAT: {money(breakdown.vat)}</Text></>}</View>}<Field label="Max per order" value={ticket.maxPerOrder} onChangeText={(v)=>updateTicket(ticket.id,'maxPerOrder',v)} placeholder="10" keyboardType="number-pad"/></View>})}</>}
+    {tickets.map((ticket,index)=>{const gross=Number(ticket.price)||0;const breakdown=splitIncludedVat(gross,rate);return <View key={ticket.id} style={styles.ticketCard}><View style={styles.ticketHeader}><Text style={styles.ticketTitle}>Ticket {index+1}</Text>{tickets.length>1&&<Pressable onPress={()=>setTickets((current)=>current.filter((item)=>item.id!==ticket.id))}><Text style={styles.removeText}>Remove</Text></Pressable>}</View><Field label="Name *" value={ticket.name} onChangeText={(v)=>updateTicket(ticket.id,'name',v)} placeholder="General Admission"/><Field label="Description" value={ticket.description} onChangeText={(v)=>updateTicket(ticket.id,'description',v)} placeholder="Optional details"/><View style={styles.twoCol}><View style={styles.flex}><Field label="Ticket price ({pricingCurrency}) *" value={ticket.price} onChangeText={(v)=>updateTicket(ticket.id,'price',v)} placeholder="20.00" keyboardType="decimal-pad"/></View><View style={styles.flex}><Field label="Quantity *" value={ticket.quantity} onChangeText={(v)=>updateTicket(ticket.id,'quantity',v)} placeholder="100" keyboardType="number-pad"/></View></View>{gross>0&&<View style={styles.vatBreakdown}><Text style={styles.vatBreakdownTitle}>{nonUK?'Country tax not assessed in sandbox':taxProfile.vatRegistered?`VAT included at ${rate}%`:'No VAT charged'}</Text><Text style={styles.vatLine}>Ticket price before booking fee: {money(gross)}</Text>{!nonUK&&<><Text style={styles.vatLine}>Net before VAT: {money(breakdown.net)}</Text><Text style={styles.vatLine}>Included VAT: {money(breakdown.vat)}</Text></>}</View>}<Field label="Max per order" value={ticket.maxPerOrder} onChangeText={(v)=>updateTicket(ticket.id,'maxPerOrder',v)} placeholder="10" keyboardType="number-pad"/></View>})}</>}
 
+    <EventFeePreview fees={fees} tickets={seatingMode === 'RESERVED' ? [] : tickets} accept={seatingMode === 'GENERAL_ADMISSION'} />
     {!!error&&<Text style={styles.error}>{error}</Text>}
-    <Pressable disabled={busy||Boolean(nonStandard&&!taxQualificationConfirmed)} style={[styles.primary,(busy||Boolean(nonStandard&&!taxQualificationConfirmed))&&styles.disabled]} onPress={()=>void submit()}>{submitting?<ActivityIndicator color="#fff"/>:<Text style={styles.primaryText}>{seatingMode==='GENERAL_ADMISSION'?'Submit event for review':'Continue to section pricing'}</Text>}</Pressable><Text style={styles.submitNote}>{seatingMode==='GENERAL_ADMISSION'?'The event will remain pending until an OutNow admin approves it.':'You will set every reserved section price and generate seats before review.'}</Text>
+    <Pressable disabled={submitDisabled||Boolean(nonStandard&&!taxQualificationConfirmed)} style={[styles.primary,(submitDisabled||Boolean(nonStandard&&!taxQualificationConfirmed))&&styles.disabled]} onPress={()=>void submit()}>{submitting?<ActivityIndicator color="#fff"/>:<Text style={styles.primaryText}>{seatingMode==='GENERAL_ADMISSION'?'Submit event for review':'Continue to section pricing'}</Text>}</Pressable><Text style={styles.submitNote}>{seatingMode==='GENERAL_ADMISSION'?'The event will remain pending until an OutNow admin approves it.':'You will set every reserved section price and generate seats before review.'}</Text>
   </ScrollView></KeyboardAvoidingView></SafeAreaView></View>;
 }
 
