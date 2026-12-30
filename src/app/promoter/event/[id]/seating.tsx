@@ -1,3 +1,4 @@
+import EventFeePreview, { useEventFees } from '@/components/event-fee-preview';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentProps, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -43,6 +44,9 @@ export default function SeatingPricingScreen() {
   const reservedSections = useMemo(() => (data?.sections || []).filter((section) => section.type !== 'STANDING'), [data]);
   const generated = data?.generated || [];
   const seatsGenerated = generated.reduce((total, row) => total + row.seatCount, 0);
+
+  const reviewable = data?.event.status === 'DRAFT' || data?.event.status === 'REJECTED';
+  const fees = useEventFees(sessionToken, id && reviewable && seatsGenerated ? 'eventId=' + encodeURIComponent(id) : null, data ?? undefined);
 
   const load = useCallback(async (refresh = false) => {
     if (!id || !sessionToken || user?.role !== 'PROMOTER') return;
@@ -116,22 +120,23 @@ export default function SeatingPricingScreen() {
 
   function confirmSubmit() {
     if (!id || !sessionToken) return;
+    if (!fees.quote) return;
     if (!seatsGenerated) { setError('Save section pricing and generate seats before submitting this event.'); return; }
-    Alert.alert('Submit event for review?', 'By continuing, you confirm the event details and ticket setup are ready for OutNow review.', [
+    Alert.alert('Submit event for review?', 'Confirm your saved prices and event details are ready for review and you accept the promoter terms and displayed fees.', [
       { text: 'Not yet', style: 'cancel' },
       { text: 'Submit for review', onPress: () => void submitForReview() },
     ]);
   }
 
   async function submitForReview() {
-    if (!id || !sessionToken) return;
+    if (!id || !sessionToken || !fees.quote) return;
     try {
       setSubmitting(true); setError(''); setMessage('');
-      const response = await apiRequest<{ success: true; message: string }>(`/api/promoter/events/${id}/submit-for-review`, { method: 'POST', body: JSON.stringify({ termsAccepted: true }) }, sessionToken);
+      const response = await apiRequest<{ success: true; message: string }>(`/api/promoter/events/${id}/submit-for-review`, { method: 'POST', body: JSON.stringify({ termsAccepted: true, feePreview: fees.quote.feePreview }) }, sessionToken);
       setMessage(response.message || 'Event submitted for review.');
       router.replace({ pathname: '/promoter/event/[id]', params: { id } });
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Unable to submit this event for review.');
+      setError(fees.message(submitError, 'Unable to submit this event for review.'));
     } finally { setSubmitting(false); }
   }
 
@@ -145,7 +150,8 @@ export default function SeatingPricingScreen() {
     <Text style={styles.heading}>Section pricing</Text>{reservedSections.map((section) => <View key={section.id} style={styles.section}><View style={styles.sectionHead}><View><Text style={styles.sectionName}>{section.name}</Text><Text style={styles.capacityHint}>Up to {section.seatCount} reservable seats</Text></View><Text style={styles.sectionType}>{section.type.replace(/_/g, ' ')}</Text></View><Field label="Ticket name" value={pricing[section.id]?.ticketName || ''} onChangeText={(value) => update(section.id, 'ticketName', value)} placeholder={`${section.name} Reserved`} /><View style={styles.two}><View style={styles.flex}><Field label="Customer price (£)" value={pricing[section.id]?.price || ''} onChangeText={(value) => update(section.id, 'price', value)} keyboardType="decimal-pad" placeholder="25.00" /></View><View style={styles.flex}><Field label="Capacity" value={pricing[section.id]?.capacity || ''} onChangeText={(value) => update(section.id, 'capacity', value)} keyboardType="number-pad" placeholder={String(section.seatCount)} /></View></View></View>)}
     {!!error && <Text style={styles.error}>{error}</Text>}{!!message && <Text style={styles.success}>{message}</Text>}
     <Pressable disabled={saving || submitting} style={[styles.primary, (saving || submitting) && styles.disabled]} onPress={() => void save()}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Save section pricing & generate seats</Text>}</Pressable>
-    {data.event.status === 'DRAFT' && <Pressable disabled={saving || submitting || !seatsGenerated} style={[styles.reviewButton, (saving || submitting || !seatsGenerated) && styles.disabled]} onPress={confirmSubmit}>{submitting ? <ActivityIndicator color="#7c3aed" /> : <Text style={styles.reviewText}>Submit event for review</Text>}</Pressable>}
+    {reviewable && seatsGenerated > 0 && <EventFeePreview fees={fees} />}
+    {reviewable && <Pressable disabled={saving || submitting || !seatsGenerated || !fees.quote} style={[styles.reviewButton, (saving || submitting || !seatsGenerated || !fees.quote) && styles.disabled]} onPress={confirmSubmit}>{submitting ? <ActivityIndicator color="#7c3aed" /> : <Text style={styles.reviewText}>Submit event for review</Text>}</Pressable>}
     <Text style={styles.note}>Changing section prices is locked once customers hold or buy reserved seats.</Text><View style={{ height: 36 }} />
   </ScrollView></SafeAreaView></View>;
 }
