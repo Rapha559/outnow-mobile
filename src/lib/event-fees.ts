@@ -24,3 +24,10 @@ export function doorTotalPence(subtotalPence: number, bookingBps: unknown, metho
   if (!Number.isSafeInteger(subtotalPence) || subtotalPence < 0 || !validBps(bookingBps)) return null;
   return subtotalPence + Math.round(subtotalPence * bookingBps / 10000);
 }
+
+// Existing fee responses without a booking rate use the original buyer terms.
+export function buyerBookingMinor(subtotal: number, bookingBps = 500) {
+  if (!validBps(bookingBps) || !Number.isSafeInteger(subtotal) || subtotal < 0) throw new Error('Invalid quote');
+  const remainder = subtotal % 10000;
+  return ((subtotal - remainder) / 10000) * bookingBps + Math.round(remainder * bookingBps / 10000);
+}

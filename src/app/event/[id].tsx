@@ -1,3 +1,4 @@
+import { buyerBookingMinor } from '@/lib/event-fees';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import { formatActualCharge } from '@/lib/display-currency';
 type TicketType={id:string;name:string;description?:string|null;price:number;quantity:number;sold:number;maxPerOrder?:number|null;isActive:boolean;saleStarts?:string|null;saleEnds?:string|null;isReservedSeating?:boolean};
 type MediaItem={id:string;url:string;type:'IMAGE'|'VIDEO';sortOrder:number};
 type EventTax={ticketTaxTreatment:string;ticketTaxRateBasisPoints:number;platformFeeTaxRateBasisPoints:number;sellerVatRegistered:boolean;sellerVatNumber?:string|null};
-type EventDetails={id:string;pricingCurrency?:string;venueTimeZone?:string;title:string;description?:string|null;ageRestriction?:string|null;date:string;endDate?:string|null;doorsOpenAt?:string|null;venue:string;location:string;image?:string|null;promoterId:string;promoterName:string;promoterLogoUrl?:string;promoterVerified?:boolean;organiserName?:string;headlinerName?:string;headlinerImageUrl?:string;media?:MediaItem[];category:{name:string};tax?:EventTax;hasSeatingTemplate?:boolean;hasReservedSeating?:boolean;ticketTypes:TicketType[]};
+type EventDetails={id:string;bookingBps?:number;pricingCurrency?:string;venueTimeZone?:string;title:string;description?:string|null;ageRestriction?:string|null;date:string;endDate?:string|null;doorsOpenAt?:string|null;venue:string;location:string;image?:string|null;promoterId:string;promoterName:string;promoterLogoUrl?:string;promoterVerified?:boolean;organiserName?:string;headlinerName?:string;headlinerImageUrl?:string;media?:MediaItem[];category:{name:string};tax?:EventTax;hasSeatingTemplate?:boolean;hasReservedSeating?:boolean;ticketTypes:TicketType[]};
 type CheckoutResponse={success:true;url?:string;free?:boolean;orderId:string;orderNumber:string;reservationExpiresAt?:string};
 type CheckoutPreview={success:true;subtotal:number;discount:number;bookingFee:number;total:number;promo:{code:string;description:string|null}|null};
 type Review={id:string;rating:number;comment?:string|null;reviewedAt:string;userName:string;userId:string};
@@ -73,7 +74,7 @@ export default function EventDetailsScreen(){
   const selected=useMemo(()=>[...gaSelected,...reservedSelected],[gaSelected,reservedSelected]);
   const rawSubtotalMinor=selected.reduce((sum,item)=>sum+Math.round(item.ticket.price*100)*item.quantity,0);
   const rawSubtotal=rawSubtotalMinor/100;
-  const rawBookingFee=Math.round(rawSubtotalMinor*.05)/100;
+  const rawBookingFee=buyerBookingMinor(rawSubtotalMinor,event?.bookingBps)/100;
   const rawTotal=rawSubtotal+rawBookingFee;
   const count=selected.reduce((sum,item)=>sum+item.quantity,0);
   const displayedSubtotal=preview?.subtotal??rawSubtotal;

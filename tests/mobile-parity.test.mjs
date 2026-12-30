@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { doorTotalPence, estimateTicket } from '../src/lib/event-fees.ts';
+import { buyerBookingMinor, doorTotalPence, estimateTicket } from '../src/lib/event-fees.ts';
 import assert from 'node:assert/strict';
 import { recordedMoney, refundPayload, purchaseTotals, passIsUsable } from '../src/lib/recorded-money.ts';
 
@@ -52,4 +52,11 @@ test('terminal price uses locked basis points once on the basket, with no fallba
   }
   assert.equal(doorTotalPence(0, undefined, 'FREE'), 0);
   assert.equal(doorTotalPence(2020, 425, 'COMPLIMENTARY'), 0);
+});
+
+test('event price uses the locked booking rate before a promotional quote', () => {
+  assert.equal(buyerBookingMinor(2020, 425), 86);
+  assert.equal(buyerBookingMinor(2020, 0), 0);
+  assert.equal(buyerBookingMinor(2020), 101);
+  assert.equal(buyerBookingMinor(0, 720), 0);
 });
