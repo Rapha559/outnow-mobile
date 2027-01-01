@@ -1,8 +1,9 @@
+import { finishDoorSale, type CompleteResult, type SaleResult } from '@/lib/door-terminal';
 import { doorTotalPence } from '@/lib/event-fees';
 import { StripeTerminalProvider, useStripeTerminal } from '@stripe/stripe-terminal-react-native';
 import * as SecureStore from 'expo-secure-store';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -23,15 +24,6 @@ type BoxOfficeData = {
   ticketTypes: TicketType[];
   feePolicy: { bookingBps: number; terminal: string; cash: string; free: string; complimentary: string };
 };
-type SaleResult = {
-  success: true;
-  state: 'COMPLETED' | 'REQUIRES_TERMINAL';
-  orderId: string;
-  clientSecret?: string;
-  totalPence?: number;
-  emailSent?: boolean;
-};
-type CompleteResult = { success: true; state: 'COMPLETED'; orderId: string; emailSent?: boolean };
 type RefundResult = { success: true; state: 'REFUNDED'; orderId: string; refundId?: string; amountPence: number };
 type CompletedSale = {
   orderId: string;
@@ -58,11 +50,12 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
   const [method, setMethod] = useState<'STRIPE_TERMINAL' | 'FREE' | 'COMPLIMENTARY'>('STRIPE_TERMINAL');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const submitting = useRef(false);
   const [working, setWorking] = useState(false);
   const [readerReady, setReaderReady] = useState(false);
   const [educationVisible, setEducationVisible] = useState(false);
   const [completedSale, setCompletedSale] = useState<CompletedSale | null>(null);
-  const { initialize, easyConnect, disconnectReader, getConnectionStatus, retrievePaymentIntent, collectPaymentMethod, processPaymentIntent } = useStripeTerminal();
+  const { initialize, easyConnect, disconnectReader, getConnectionStatus, retrievePaymentIntent, collectPaymentMethod, confirmPaymentIntent } = useStripeTerminal();
 
   const load = useCallback(async () => {
     if (!sessionToken || !eventId) return;
@@ -198,6 +191,16 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
   }
 
   async function submit() {
+    if (working || submitting.current) return;
+    submitting.current = true;
+    try {
+      await submitOnce();
+    } finally {
+      submitting.current = false;
+    }
+  }
+
+  async function submitOnce() {
     if (!sessionToken || !lines.length) return setError('Choose at least one ticket.');
     if (totalPence === null) return setError('Refresh the event to confirm fees before charging.');
     if (!data?.event.salesOpen) return setError(data?.event.salesClosedReason || 'Box Office sales have closed for this event.');
@@ -236,34 +239,22 @@ function BoxOfficeContent({ eventId, security }: { eventId: string; security: Me
           eventId,
           lines,
           paymentMethod: selectedMethod,
+          expectedTotalPence: selectedAmountPence,
           customerName: name,
           customerEmail: selectedEmail,
           idempotencyKey: newSaleKey(),
         }),
       }, sessionToken);
 
-      let emailSent = result.emailSent ?? false;
-      let amountPence = result.totalPence ?? selectedAmountPence;
-
-      if (result.state === 'REQUIRES_TERMINAL') {
-        if (!result.clientSecret) throw new Error('Terminal payment was not prepared.');
-        if (result.totalPence !== selectedAmountPence) {
-          throw new Error('The total changed. Card collection stopped. Check the order before starting another sale.');
-        }
-        const retrieved = await retrievePaymentIntent(result.clientSecret);
-        if (retrieved.error) throw new Error(retrieved.error.message);
-        const collected = await collectPaymentMethod({ paymentIntent: retrieved.paymentIntent });
-        if (collected.error) throw new Error(collected.error.message);
-        const processed = await processPaymentIntent({ paymentIntent: collected.paymentIntent });
-        if (processed.error) throw new Error(processed.error.message);
-        const complete = await apiRequest<CompleteResult>(`/api/box-office/sales/${result.orderId}/complete`, { method: 'POST' }, sessionToken);
-        emailSent = complete.emailSent ?? false;
-        amountPence = result.totalPence ?? selectedAmountPence;
-      }
+      const emailSent = await finishDoorSale(
+        result, selectedMethod, selectedAmountPence,
+        { retrievePaymentIntent, collectPaymentMethod, confirmPaymentIntent },
+        orderId => apiRequest<CompleteResult>(`/api/box-office/sales/${orderId}/complete`, { method: 'POST' }, sessionToken),
+      );
 
       setCompletedSale({
         orderId: result.orderId,
-        amountPence,
+        amountPence: selectedAmountPence,
         ticketCount: selectedTicketCount,
         method: selectedMethod,
         emailSent,
