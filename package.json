@@ -1,7 +1,7 @@
 {
   "name": "outnow-mobile",
   "main": "expo-router/entry",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "dependencies": {
     "@expo/ui": "~58.2.1",
     "@stripe/stripe-terminal-react-native": "^0.0.1-beta.33",
@@ -54,6 +54,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test:tap": "node --experimental-strip-types --test tests/mobile-parity.test.mjs tests/terminal-native-config.mjs tests/tap-policy.test.mjs tests/tap-sandbox.test.mjs tests/door-recovery.test.mjs",
     "verify:ios-release": "node scripts/verify-ios-backend-contract.mjs",
     "eas-build-pre-install": "node scripts/verify-ios-backend-contract.mjs --eas-hook"
   },

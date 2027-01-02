@@ -1,0 +1,82 @@
+name: Tap to Pay native checks
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tap-native.yml'
+      - 'app.json'
+      - 'app.config.js'
+      - 'eas.json'
+      - 'plugins/withTapToPayStartup.js'
+      - 'scripts/verify-tap-artifact.py'
+      - 'package-lock.json'
+      - 'src/components/box-office-checkout.tsx'
+      - 'src/components/tap-test-session.tsx'
+      - 'src/lib/tap-*.ts'
+      - 'src/lib/door-*.ts'
+
+permissions:
+  contents: read
+
+# Disposable compilation only. Never use signing secrets or export these apps.
+env:
+  EAS_BUILD_PROFILE: tap-device
+  EXPO_PUBLIC_TAP_MODE: device
+  EXPO_NO_CAPABILITY_SYNC: '1'
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --ignore-scripts
+      - name: Generate Android test project
+        run: |
+          node scripts/verify-ios-backend-contract.mjs --eas-hook
+          npx expo prebuild --no-install --platform android
+          test ! -f android/app/google-services.json
+      - name: Compile ARM64 release with disposable Expo template signing
+        working-directory: android
+        env:
+          NODE_ENV: production
+        run: ./gradlew --no-daemon --max-workers=2 :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+      - name: Inspect merged permissions in the test APK
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          python3 scripts/verify-tap-artifact.py android/app/build/outputs/apk/release/app-release.apk
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Generate iPhone test project and check requested entitlement
+        run: |
+          node scripts/verify-ios-backend-contract.mjs --eas-hook
+          npx expo prebuild --no-install --platform ios
+          test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.proximity-reader.payment.acceptance' ios/OutNowTapTest/OutNowTapTest.entitlements)" = true
+          pod install --project-directory=ios
+      - name: Compile unsigned iPhone release
+        env:
+          NODE_ENV: production
+        run: |
+          xcodebuild -quiet -workspace ios/OutNowTapTest.xcworkspace -scheme OutNowTapTest \
+            -configuration Release -destination 'generic/platform=iOS' -jobs 2 \
+            -derivedDataPath "$RUNNER_TEMP/tap-ios" CODE_SIGNING_ALLOWED=NO build
+          test -s "$RUNNER_TEMP/tap-ios/Build/Products/Release-iphoneos/OutNowTapTest.app/main.jsbundle"

@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -36,7 +37,7 @@ test('direct command and TestFlight hook run the live check and fail closed on l
   const loader='data:text/javascript;base64,'+Buffer.from(stub).toString('base64');
   for (const [profile,args,skip] of [
     ['testflight',['--eas-hook'],false],['production',['--eas-hook'],false],
-    ['preview',['--eas-hook'],true],['preview',['--testflight'],false],['',[],false]
+    ['preview',['--eas-hook'],true],['tap-device',['--eas-hook'],true],['tap-simulated',['--eas-hook'],true],['preview',['--testflight'],false],['',[],false]
   ]){
     const r=spawnSync(process.execPath,['--import',loader,path,...args],{
       env:{...process.env,EAS_BUILD_PROFILE:profile},encoding:'utf8',timeout:15000

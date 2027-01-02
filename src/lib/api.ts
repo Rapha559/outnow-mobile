@@ -44,6 +44,10 @@ async function performRequest<T>(
   options: RequestInit = {},
   sessionToken?: string | null,
 ): Promise<T> {
+  // A device rehearsal must never fall through to the production API, even on app restart.
+  if (process.env.EXPO_PUBLIC_TAP_MODE === 'simulated' || process.env.EXPO_PUBLIC_TAP_MODE === 'device') {
+    throw new Error('The production API is unavailable in a Tap to Pay test build.');
+  }
   const headers = new Headers(options.headers || {});
   headers.set('accept', 'application/json');
 

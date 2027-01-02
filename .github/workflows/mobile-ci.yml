@@ -19,6 +19,11 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Mobile parity regression tests
         run: node --experimental-strip-types --test tests/mobile-parity.test.mjs tests/seating.test.mjs tests/payout-tools.test.mjs tests/early-payout-tracking.test.mjs tests/ticket-scan-gate.test.mjs tests/ios-privacy.unit.mjs tests/published-content-review.unit.mjs tests/ios-native-privacy.unit.mjs tests/mobile-release-contract.unit.mjs tests/ios-testflight-profile.unit.mjs tests/ios-upload-contract.unit.mjs tests/private-event-media.unit.mjs tests/private-gallery.unit.mjs
+      - name: UK Tap to Pay native settings, test isolation and interruption recovery
+        run: |
+          node --experimental-strip-types --test tests/terminal-native-config.mjs tests/tap-policy.test.mjs tests/tap-sandbox.test.mjs tests/door-recovery.test.mjs
+          python3 -B -m unittest discover -s scripts -p 'test_verify_tap_artifact.py'
+          npx eslint app.config.js 'plugins/withTapToPayStartup.js' 'src/components/box-office-checkout.tsx' 'src/components/tap-test-session.tsx' 'src/lib/door-*.ts' 'src/lib/tap-*.ts' 'src/lib/api.ts' 'scripts/tap-sandbox.mjs'
       - name: iOS privacy manifest and native SDK inventory
         run: node scripts/verify-ios-privacy.mjs --installed --introspect
       - name: Lint changed source files
