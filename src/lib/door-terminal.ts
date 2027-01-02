@@ -25,6 +25,9 @@ export async function finishDoorSale(
   expectedPence: number,
   reader: Reader,
   complete: (orderId: string) => Promise<CompleteResult>,
+  expectedLive: boolean,
+  checkReader: () => Promise<void>,
+  ensureActive: () => void,
 ): Promise<boolean> {
   if (sale?.success !== true || typeof sale.orderId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(sale.orderId)) {
     throw new Error(`Unable to verify this sale. ${review}`);
@@ -52,7 +55,7 @@ export async function finishDoorSale(
   function checked(result: PaymentIntentResultType, status: 'requiresPaymentMethod' | 'requiresConfirmation' | 'succeeded') {
     const intent = result?.paymentIntent;
     if (result?.error || !intent || intent.id !== paymentIntentId || intent.amount !== expectedPence ||
-        intent.currency?.toLowerCase() !== 'gbp' || (intent.status !== undefined && intent.status !== status)) {
+        intent.currency?.toLowerCase() !== 'gbp' || intent.livemode !== expectedLive || intent.status !== status) {
       throw new Error('Unverified payment');
     }
     return intent;
@@ -60,9 +63,11 @@ export async function finishDoorSale(
 
   try {
     const retrieved = checked(await reader.retrievePaymentIntent(clientSecret), 'requiresPaymentMethod');
+    await checkReader();
     const collected = checked(await reader.collectPaymentMethod({
       paymentIntent: retrieved, skipTipping: true, skipDonation: true,
     }), 'requiresConfirmation');
+    ensureActive();
     // processPaymentIntent combines collection and confirmation. Confirm the inspected tap only.
     checked(await reader.confirmPaymentIntent({ paymentIntent: collected }), 'succeeded');
     const receipt = await complete(orderId);

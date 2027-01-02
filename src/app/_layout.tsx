@@ -2,9 +2,10 @@ import Constants from 'expo-constants';
 import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Text, useColorScheme } from 'react-native';
 
+import { tapMode } from '@/lib/tap-build';
 import { AppErrorBoundary } from '@/components/app-error-boundary';
 import { AppLaunchIntro } from '@/components/app-launch-intro';
 import { PromoterEventWaitlistEditor } from '@/components/promoter-event-waitlist-editor';
@@ -13,6 +14,8 @@ import { AuthProvider, useAuth } from '@/context/auth-context';
 import { apiRequest } from '@/lib/api';
 import { setPromoterDisplayCountry } from '@/lib/display-currency';
 import { installSystemThemePreprocessors, setSystemThemeScheme, systemThemeColors } from '@/lib/system-theme';
+
+const TapTestSession = lazy(async () => ({ default: (await import('@/components/tap-test-session')).TapTestSession }));
 
 installSystemThemePreprocessors();
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -116,6 +119,9 @@ export default function RootLayout(){
     setShowLaunchIntro(false);
   },[]);
 
+  // No auth bootstrap, real orders, push listeners or deep-link navigation in a test build.
+  if (tapMode === 'blocked') return <Text>Build configuration mismatch. Install a matching OutNow build.</Text>;
+  if (tapMode === 'simulated' || tapMode === 'device') return <Suspense fallback={null}><TapTestSession mode={tapMode} /></Suspense>;
   return <AppErrorBoundary><AuthProvider>
     <CurrencyCountryObserver/><NotificationObserver/><StatusBar style={showLaunchIntro?'light':theme.dark?'light':'dark'}/>
     <Stack key={theme.dark?'dark':'light'} screenOptions={{headerShown:false,contentStyle:{backgroundColor:theme.background}}}>

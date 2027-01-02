@@ -24,7 +24,7 @@ test('photo and video capability check precedes picker and signed upload; separa
   const body=upload.slice(upload.indexOf(entry));assert.ok(body.indexOf('await assertSecureMediaReady()')<body.indexOf('launchImageLibraryAsync'));
  }
  assert.match(upload,/uploadPolicyVersion: 4/);assert.match(upload,/url: verified.url/);assert.doesNotMatch(upload,/url: data.secure_url/);
- assert.equal(app.expo.version,'1.0.2');assert.equal(pkg.version,app.expo.version);assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);
+ assert.equal(app.expo.version,'1.0.3');assert.equal(pkg.version,app.expo.version);assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);
  assert.equal(app.expo.runtimeVersion.policy,'appVersion');assert.notEqual(eas.build.production.channel,eas.build.testflight.channel);
  assert.equal(eas.build.testflight.distribution,'store');assert.equal(eas.build.testflight.autoIncrement,true);assert.equal(eas.cli.appVersionSource,'remote');
  assert.match(pkg.scripts['eas-build-pre-install'],/verify-ios-backend-contract/);

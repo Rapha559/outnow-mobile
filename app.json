@@ -2,7 +2,7 @@
   "expo": {
     "name": "OutNow Tickets",
     "slug": "outnow-mobile",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "outnowtickets",
@@ -12,6 +12,9 @@
       "buildNumber": "11",
       "supportsTablet": false,
       "usesAppleSignIn": true,
+      "entitlements": {
+        "com.apple.developer.proximity-reader.payment.acceptance": true
+      },
       "infoPlist": {
         "NSCameraUsageDescription": "OutNow Tickets uses the camera to scan ticket QR codes at event check-in.",
         "NSLocationWhenInUseUsageDescription": "OutNow Tickets uses your location to find nearby events when you choose Near me, and to securely connect Tap to Pay and supported card readers.",
@@ -215,6 +218,7 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.BLUETOOTH_SCAN"
       ],
@@ -230,6 +234,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "./plugins/withTapToPayStartup.js",
       "expo-router",
       "expo-dev-client",
       [

@@ -14,13 +14,46 @@
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "env": {
+        "EXPO_PUBLIC_TAP_MODE": "live"
+      }
     },
     "testflight": {
       "distribution": "store",
       "autoIncrement": true,
-      "channel": "testflight-ios-1.0.2",
+      "channel": "testflight-ios-1.0.3",
       "environment": "production"
+    },
+    "tap-simulated": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_TAP_MODE": "simulated",
+        "EXPO_NO_CAPABILITY_SYNC": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false,
+        "buildConfiguration": "Release"
+      }
+    },
+    "tap-device": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_TAP_MODE": "device",
+        "EXPO_NO_CAPABILITY_SYNC": "1"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false,
+        "buildConfiguration": "Release"
+      }
     }
   },
   "submit": {

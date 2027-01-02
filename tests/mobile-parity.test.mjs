@@ -70,7 +70,7 @@ const steps = ['retrieve', 'collect', 'confirm', 'complete'];
 
 function booth({sale = {}, changeAt, change = {}, failAt, receipt = {}} = {}) {
   const calls = [];
-  const intent = {id: 'pi_fixture', amount: 2100, currency: 'gbp'};
+  const intent = {id: 'pi_fixture', amount: 2100, currency: 'gbp', livemode: false};
   function step(name, status) {
     calls.push(name);
     if (failAt === name) return {error: {message: cardSale.clientSecret}};
@@ -100,7 +100,7 @@ function booth({sale = {}, changeAt, change = {}, failAt, receipt = {}} = {}) {
   return {
     calls,
     run: (method = 'STRIPE_TERMINAL', expected = 2100) =>
-      finishDoorSale({...cardSale, ...sale}, method, expected, reader, complete),
+      finishDoorSale({...cardSale, ...sale}, method, expected, reader, complete, false, async () => {}, () => {}),
   };
 }
 
@@ -123,7 +123,7 @@ test('UK door sale verifies server quote and secret binding before reader access
 
 for (const changeAt of steps.slice(0, 3)) {
   test(`UK door sale stops immediately on changed intent after ${changeAt}`, async () => {
-    for (const change of [{id:'pi_other'}, {amount:2099}, {currency:'eur'}, {currency:undefined}, {status:'processing'}]) {
+    for (const change of [{id:'pi_other'}, {amount:2099}, {currency:'eur'}, {currency:undefined}, {status:'processing'}, {status:undefined}, {livemode:true}, {livemode:undefined}]) {
       const b = booth({changeAt, change});
       await assert.rejects(b.run(), /Check the order/);
       assert.deepEqual(b.calls, steps.slice(0, steps.indexOf(changeAt) + 1));

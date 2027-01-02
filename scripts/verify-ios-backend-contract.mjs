@@ -38,8 +38,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   console.log('OutNow TestFlight project and store profile matched.');
  }
  const isHook=process.argv.includes("--eas-hook");
+ const profile = process.env.EAS_BUILD_PROFILE;
+ if (isHook && ['tap-device','tap-simulated'].includes(profile)) {
+   const cfg = read('eas.json').build[profile];
+   if (cfg?.distribution !== 'internal' || cfg?.environment !== 'preview' || cfg.channel || cfg.extends ||
+       cfg.env?.EXPO_NO_CAPABILITY_SYNC !== '1' || cfg.env?.EXPO_PUBLIC_TAP_MODE !== profile.slice(4) || cfg.ios?.simulator !== false ||
+       cfg.android?.buildType !== 'apk' || cfg.ios?.distribution || cfg.android?.distribution) {
+     throw new Error('The Tap to Pay test profile must remain internal and isolated.');
+   }
+ }
  // Development/ad hoc builds are not App Store candidate distributions.
- if(process.argv.includes("--testflight") || !isHook || !["development","preview"].includes(process.env.EAS_BUILD_PROFILE ?? "")){
+ if(process.argv.includes("--testflight") || !isHook || !["development","preview","tap-device","tap-simulated"].includes(process.env.EAS_BUILD_PROFILE ?? "")){
   await verifyRelease();
   console.log("Modern mobile API and secure upload contract advertised.");
  }else{console.log("Non-store build: production compatibility preflight skipped.");}
