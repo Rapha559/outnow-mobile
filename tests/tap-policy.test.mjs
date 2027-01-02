@@ -22,7 +22,11 @@ test('profiles keep live, test and non-payment builds distinct', t => {
     const mode = cfg.env?.EXPO_PUBLIC_TAP_MODE || 'off';
     process.env = { ...env, EAS_BUILD_PROFILE: profile, EXPO_PUBLIC_TAP_MODE: mode };
     const resolved = config({ config: app });
-    assert.equal(resolveTapMode(resolved.extra.tapMode, mode, false), mode);
+    assert.equal(resolveTapMode(resolved.extra.tapMode, mode, false, cfg.channel ?? null), mode);
+    const entitlement = 'com.apple.developer.proximity-reader.payment.acceptance';
+    assert.equal(resolved.ios.entitlements[entitlement], mode === 'off' ? undefined : true);
+    assert.equal(resolved.ios.usesAppleSignIn, true);
+    if (mode === 'off') assert.equal(cfg.env.EXPO_NO_CAPABILITY_SYNC, '1');
     if (profile.startsWith('tap-')) {
       assert.equal(mode, profile.slice(4));
       assert.equal(resolved.updates.enabled, false);
@@ -45,11 +49,24 @@ test('profiles keep live, test and non-payment builds distinct', t => {
       assert.throws(() => config({ config: app }));
     }
   }
-  assert.equal(resolveTapMode('live','live',true), 'blocked');
-  assert.equal(resolveTapMode('device','live',false), 'blocked');
-  assert.equal(resolveTapMode(undefined,'live',false), 'blocked');
-  assert.equal(resolveTapMode('live',undefined,false), 'blocked');
-  assert.equal(resolveTapMode('off',undefined,false), 'off');
+  assert.equal(resolveTapMode('live','live',true,'production'), 'blocked');
+  assert.equal(resolveTapMode('device','live',false,null), 'blocked');
+  assert.equal(resolveTapMode(undefined,'live',false,'production'), 'blocked');
+  assert.equal(resolveTapMode('live',undefined,false,'production'), 'blocked');
+  assert.equal(resolveTapMode('off',undefined,false,null), 'off');
+});
+
+test('a mismatched update cannot enable live collection outside a production build', () => {
+  for (const channel of [null, undefined, '', 'preview', 'development', eas.build.testflight.channel, 'Production']) {
+    assert.equal(resolveTapMode('live', 'live', false, channel), 'blocked');
+  }
+  for (const mode of ['device', 'simulated']) {
+    assert.equal(resolveTapMode(mode, mode, false, ''), mode);
+    assert.equal(resolveTapMode(mode, mode, false, 'production'), 'blocked');
+    assert.equal(resolveTapMode(mode, mode, false, eas.build.testflight.channel), 'blocked');
+  }
+  const wiring = readFileSync(new URL('../src/lib/tap-build.ts', import.meta.url), 'utf8');
+  assert.match(wiring, /__DEV__, Updates\.channel/);
 });
 
 test('only the connected reader in the requested mode and location can collect', () => {

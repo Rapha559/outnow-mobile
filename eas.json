@@ -7,10 +7,16 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_NO_CAPABILITY_SYNC": "1"
+      }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_NO_CAPABILITY_SYNC": "1"
+      }
     },
     "production": {
       "autoIncrement": true,
@@ -23,7 +29,10 @@
       "distribution": "store",
       "autoIncrement": true,
       "channel": "testflight-ios-1.0.3",
-      "environment": "production"
+      "environment": "production",
+      "env": {
+        "EXPO_NO_CAPABILITY_SYNC": "1"
+      }
     },
     "tap-simulated": {
       "distribution": "internal",

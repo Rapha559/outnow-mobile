@@ -11,6 +11,8 @@ The 1.0.3 candidate includes the amount and identity checks from mobile PR #43. 
 | development, preview, testflight | Card collection disabled | Existing application APIs | Existing profiles |
 | production | Real payments on eligible events | Existing production APIs | Existing release process |
 
+Live collection requires the native production update channel as well as matching live configuration. A misrouted update with live settings will stop on any other channel. The development, preview and ordinary TestFlight profiles omit the payment entitlement. Keep `EXPO_NO_CAPABILITY_SYNC=1` set when building these profiles to avoid modifying the shared Apple App ID.
+
 The two internal profiles have no update channel, use the preview environment and disable over-the-air downloads. They open the isolated test session before authentication. The location comes from the test service. No production bearer session or customer data is needed. They share the official app identifier for entitlement verification. Use a dedicated test device or a device with no unresolved payments, as installation may replace the regular app. Never delete a pending sale to prepare a test.
 
 ## Build and inspect
@@ -30,9 +32,10 @@ EXPO_NO_CAPABILITY_SYNC=1 npx eas-cli@latest build --profile tap-device --platfo
 ```bash
 python3 scripts/verify-tap-artifact.py OutNow.ipa
 python3 scripts/verify-tap-artifact.py OutNow.apk
+apksigner verify --verbose --print-certs OutNow.apk
 ```
 
-5. Check the signed IPA, provisioning profile, build number, selected profile and device identity before installation. Confirm that Android starts the dedicated payment process without loading app services, declares NFC, precise location and payment audio, and has no microphone or background-location permission. Keep the app in the foreground. Use only a [Stripe-supported device](https://docs.stripe.com/terminal/payments/setup-reader/tap-to-pay?platform=android).
+5. Confirm the APK signer SHA-256 fingerprint matches the Android signing certificate in the intended Expo project before installation. Check the signed IPA, provisioning profile, build number, selected profile and device identity before installation. Confirm that Android starts the dedicated payment process without loading app services, declares NFC, precise location and payment audio, and has no microphone or background-location permission. Keep the app in the foreground. Use only a [Stripe-supported device](https://docs.stripe.com/terminal/payments/setup-reader/tap-to-pay?platform=android).
 
 ## Verify one phone at a time
 

@@ -6,7 +6,7 @@ The media picker checks the server's exact versioned capability contract before 
 
 Before creating a store build, run `npm run verify:ios-release` from the next candidate commit. It fetches the fixed canonical production capability endpoint without credentials and fails closed if the modern backend/API/secure upload completion are unavailable. The EAS pre-install hook repeats the check for store build profiles; no flag overrides are supplied. This is necessary, not sufficient: validate actual provider and database evidence and physical phone workflows separately. No actual credentials are included or requested.
 
-Use the [isolated UK Tap to Pay profiles](uk-tap-to-pay.md) for Terminal testing. The ordinary TestFlight profile keeps card collection off. The iOS project now requires an Apple-approved payment acceptance entitlement and signing profile.
+Use the [isolated UK Tap to Pay profiles](uk-tap-to-pay.md) for Terminal testing. The ordinary TestFlight profile keeps card collection off. Only the payment profiles request Apple's Tap to Pay entitlement. Ordinary development, preview and TestFlight builds omit it. Keep capability sync off for these profiles to preserve existing Apple settings.
 
 Run these commands in an authenticated local terminal.
 ```sh
@@ -15,7 +15,7 @@ npx eas-cli project:info
 npx eas-cli build:version:get --platform ios
 npm run verify:ios-release
 # Run only after backend, versions and CI are verified:
-npx eas-cli build --platform ios --profile testflight
+EXPO_NO_CAPABILITY_SYNC=1 npx eas-cli build --platform ios --profile testflight
 # Once the exact signed build is inspected and approved:
 npx eas-cli submit --platform ios --profile testflight
 ```

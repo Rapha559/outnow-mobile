@@ -3,11 +3,16 @@ import type { Reader } from '@stripe/stripe-terminal-react-native';
 export type TapMode = 'device' | 'simulated' | 'live' | 'off';
 export type DoorRequest = <T>(path: string, options?: RequestInit) => Promise<T>;
 
-export function resolveTapMode(native: unknown, bundled: unknown, development: boolean): TapMode | 'blocked' {
-  if (native !== (bundled || 'off')) return 'blocked';
-  if (native === 'device' || native === 'simulated') return native;
-  if (native === 'live' && !development) return native;
-  return native === 'off' ? 'off' : 'blocked';
+export function resolveTapMode(
+  manifest: unknown, bundled: unknown, development: boolean, channel: string | null,
+): TapMode | 'blocked' {
+  if (manifest !== (bundled || 'off')) return 'blocked';
+  if (manifest === 'device' || manifest === 'simulated') {
+    // SDK 58 can report an absent native update header as an empty string.
+    return channel === null || channel === '' ? manifest : 'blocked';
+  }
+  if (manifest === 'live' && !development && channel === 'production') return 'live';
+  return manifest === 'off' ? 'off' : 'blocked';
 }
 
 export function validLocation(value: unknown): value is string {

@@ -1,5 +1,5 @@
 // Tap builds use an isolated root screen and never subscribe to production updates.
-// The two independent markers are compared again inside the app before use.
+// The app checks these values against the installed update channel before use.
 module.exports = ({ config }) => {
   const profile = process.env.EAS_BUILD_PROFILE;
   const mode = process.env.EXPO_PUBLIC_TAP_MODE || 'off';
@@ -8,6 +8,13 @@ module.exports = ({ config }) => {
   if (profile && mode !== (expected[profile] || 'off')) throw Error('Incorrect Terminal mode for build profile');
   const qa = mode === 'device' || mode === 'simulated';
   const extra = { ...config.extra, tapMode: mode };
+  if (mode === 'off') {
+    // Ordinary non-payment builds must still sign before the managed Apple
+    // entitlement is granted. Leave all other app capabilities intact.
+    const entitlements = { ...config.ios.entitlements };
+    delete entitlements['com.apple.developer.proximity-reader.payment.acceptance'];
+    return { ...config, extra, ios: { ...config.ios, entitlements } };
+  }
   if (!qa) return { ...config, extra };
   // Keep the same App ID for Apple capability validation. No release updates or universal links.
   return {
