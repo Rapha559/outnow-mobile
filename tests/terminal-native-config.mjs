@@ -43,6 +43,19 @@ test('Android requests payment audio control without microphone or background lo
   }
 });
 
+test('internal releases have room for R8 without changing store build settings', async () => {
+  for (const tapMode of ['device', 'simulated']) {
+    const apply = withStartup({ extra: { tapMode } }).mods.android.gradleProperties;
+    const heap = { type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx2048m' };
+    const r8 = { type: 'property', key: 'android.enableMinifyInReleaseBuilds', value: 'true' };
+    const { modResults } = await apply({ modRequest: {}, modResults: [heap, r8] });
+    assert.equal(modResults.length, 2);
+    assert.match(heap.value, /-Xmx6144m/);
+    assert.equal(r8.value, 'true');
+  }
+  assert.equal(withStartup({ extra: { tapMode: 'live' } }).mods.android.gradleProperties, undefined);
+});
+
 test('the installed Stripe plugin and OutNow guard run in the required order', async () => {
   assert.equal(expo.plugins[0], './plugins/withTapToPayStartup.js');
   assert.equal(stripe[1].tapToPayCheck, true);

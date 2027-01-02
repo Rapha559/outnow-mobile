@@ -1,4 +1,4 @@
-const { withAndroidManifest, withMainApplication } = require('expo/config-plugins');
+const { withAndroidManifest, withGradleProperties, withMainApplication } = require('expo/config-plugins');
 
 const guard = 'if (TapToPay.isInTapToPayProcess()) { return }';
 const delegate = 'TerminalApplicationDelegate.onCreate(this)';
@@ -6,6 +6,18 @@ const delegate = 'TerminalApplicationDelegate.onCreate(this)';
 // Register first in app.json. Expo runs MainApplication mods in reverse order,
 // so this checks Stripe's output after both of its startup hooks have run.
 module.exports = function withTapToPayStartup(config) {
+  // The template's 2 GiB heap runs out while optimising the test release.
+  // Keep R8 enabled. Use the same memory budget in CI and internal EAS builds.
+  if (['device', 'simulated'].includes(config.extra?.tapMode)) {
+    config = withGradleProperties(config, (mod) => {
+      const key = 'org.gradle.jvmargs';
+      const value = '-Xmx6144m -XX:MaxMetaspaceSize=1024m';
+      const args = mod.modResults.find((item) => item.type === 'property' && item.key === key);
+      if (args) args.value = value;
+      else mod.modResults.push({ type: 'property', key, value });
+      return mod;
+    });
+  }
   // Stripe core declares a location permission capped at API 30. Preserve the
   // app's explicit foreground request when Gradle merges the SDK manifests.
   config = withAndroidManifest(config, (mod) => {
