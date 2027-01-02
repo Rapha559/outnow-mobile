@@ -55,3 +55,7 @@ Record the build, OS, device model, test scenario and result. Exclude payment cr
 ## Original-sale recovery in the ordinary app
 
 Box Office stores only a sale key, total, quantity and optional order ID, scoped to the operator and event in secure device storage. On reopening, **Check original sale** asks the server to reconcile that key using the original seller session. It cannot request a new payment or a new reader secret. A verified completed sale can fulfil the original order and send its receipt. A confirmed cancellation releases the local lock. For a ready but unpaid order use **Interrupted card sales** in web Box Office to review or cancel it. If the outcome is missing, processing, inconsistent or inaccessible, ask Finance to inspect the original order. Do not clear storage or start a replacement payment.
+
+## Pull request builds
+
+The native checks compile the internal device profile on changes to the payment and build files. The iPhone target has signing disabled. The ARM64 Android target uses the disposable Expo template key, omits the Firebase configuration, and checks the final APK permissions. Neither job uploads an application or uses a distribution credential. Always use freshly signed internal builds for device testing.

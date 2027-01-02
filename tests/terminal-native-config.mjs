@@ -68,3 +68,20 @@ test('prebuild stops on missing, duplicate, or unexpectedly placed initializatio
   }
   await assert.rejects(run(config, generated, 'java'), /Unexpected Tap to Pay startup/);
 });
+
+test('merged permissions retain foreground location past API 30 without overriding app restrictions', async () => {
+  const apply = withStartup({}).mods.android.manifest;
+  const run = async (attrs) => {
+    const manifest = { $: {}, 'uses-permission': [{ $: attrs }] };
+    await apply({ modRequest: {}, modResults: { manifest } });
+    return attrs;
+  };
+  const name = { 'android:name': 'android.permission.ACCESS_FINE_LOCATION' };
+  const attrs = { ...name, 'tools:remove': 'android:usesPermissionFlags' };
+  await run(attrs);
+  await run(attrs);
+  assert.equal(attrs['tools:remove'], 'android:usesPermissionFlags,android:maxSdkVersion');
+  for (const invalid of [{}, { ...name, 'android:maxSdkVersion': '30' }, { ...name, 'tools:node': 'remove' }]) {
+    await assert.rejects(run(invalid), /foreground location/);
+  }
+});

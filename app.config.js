@@ -14,7 +14,7 @@ module.exports = ({ config }) => {
     ...config, extra, name: mode === 'device' ? 'OutNow Tap Test' : 'OutNow Tap Sim',
     scheme: 'outnow-tap-qa',
     ios: { ...config.ios, associatedDomains: [] },
-    android: { ...config.android, intentFilters: [] },
+    android: { ...config.android, intentFilters: [], googleServicesFile: undefined },
     updates: { ...config.updates, enabled: false },
   };
 };

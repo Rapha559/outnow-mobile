@@ -28,6 +28,7 @@ test('profiles keep live, test and non-payment builds distinct', t => {
       assert.equal(resolved.updates.enabled, false);
       assert.deepEqual(resolved.ios.associatedDomains, []);
       assert.deepEqual(resolved.android.intentFilters, []);
+      assert.equal(resolved.android.googleServicesFile, undefined);
       assert.equal(cfg.environment, 'preview');
       assert.equal(cfg.env.EXPO_NO_CAPABILITY_SYNC, '1');
       assert.equal(cfg.distribution, 'internal');
@@ -38,6 +39,7 @@ test('profiles keep live, test and non-payment builds distinct', t => {
       assert.equal(eas.submit[profile], undefined);
       assert.equal(cfg.env.EXPO_PUBLIC_STRIPE_TERMINAL_LOCATION_ID, undefined);
     }
+    if (!profile.startsWith('tap-')) assert.equal(resolved.android.googleServicesFile, app.android.googleServicesFile);
     if (profile !== 'production') {
       process.env.EXPO_PUBLIC_TAP_MODE = 'live';
       assert.throws(() => config({ config: app }));

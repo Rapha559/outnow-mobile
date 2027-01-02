@@ -1,4 +1,4 @@
-const { withMainApplication } = require('expo/config-plugins');
+const { withAndroidManifest, withMainApplication } = require('expo/config-plugins');
 
 const guard = 'if (TapToPay.isInTapToPayProcess()) { return }';
 const delegate = 'TerminalApplicationDelegate.onCreate(this)';
@@ -6,6 +6,21 @@ const delegate = 'TerminalApplicationDelegate.onCreate(this)';
 // Register first in app.json. Expo runs MainApplication mods in reverse order,
 // so this checks Stripe's output after both of its startup hooks have run.
 module.exports = function withTapToPayStartup(config) {
+  // Stripe core declares a location permission capped at API 30. Preserve the
+  // app's explicit foreground request when Gradle merges the SDK manifests.
+  config = withAndroidManifest(config, (mod) => {
+    const manifest = mod.modResults.manifest;
+    const permission = manifest['uses-permission']?.find(
+      (entry) => entry.$['android:name'] === 'android.permission.ACCESS_FINE_LOCATION'
+    );
+    if (!permission || permission.$['android:maxSdkVersion'] || permission.$['tools:node'] === 'remove') {
+      throw new Error('Check the foreground location declaration for Tap to Pay.');
+    }
+    manifest.$['xmlns:tools'] = 'http://schemas.android.com/tools';
+    const remove = (permission.$['tools:remove'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+    permission.$['tools:remove'] = [...new Set([...remove, 'android:maxSdkVersion'])].join(',');
+    return mod;
+  });
   return withMainApplication(config, (mod) => {
     const file = mod.modResults;
     const lines = file.contents.split('\n');
